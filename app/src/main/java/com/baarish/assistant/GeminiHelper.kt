@@ -20,7 +20,7 @@ import java.net.URL
 class GeminiHelper(private val context: Context) {
 
     private val history = JSONArray()
-    private val modelName = "gemini-3.8-flash"
+    private val modelName = "gemini-3.5-flash-lite"
 
     fun clearHistory() {
         while (history.length() > 0) {
@@ -35,15 +35,14 @@ class GeminiHelper(private val context: Context) {
             .put("parts", JSONArray().put(userPart))
         history.put(userTurn)
 
-        // Keep conversation history manageable
-        while (history.length() > 24) {
+        while (history.length() > 20) {
             history.remove(0)
         }
 
         return try {
             runConversationLoop(apiKey)
         } catch (e: Exception) {
-            "Sorry, I could not connect to Gemini. Check your internet or API key."
+            "Connection error: ${e.localizedMessage ?: e.javaClass.simpleName}"
         }
     }
 
@@ -61,7 +60,6 @@ class GeminiHelper(private val context: Context) {
             val candidateContent = candidates.getJSONObject(0).optJSONObject("content")
                 ?: return "Empty response."
 
-            // Preserve raw content (including any thoughtSignature) in history
             history.put(candidateContent)
 
             val parts = candidateContent.optJSONArray("parts") ?: return "Empty reply."
@@ -103,21 +101,26 @@ class GeminiHelper(private val context: Context) {
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
-            connectTimeout = 15000
-            readTimeout = 25000
+            connectTimeout = 10000
+            readTimeout = 20000
             doOutput = true
         }
+
+        val generationConfig = JSONObject()
+            .put("maxOutputTokens", 350)
+            .put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
 
         val payload = JSONObject()
             .put("system_instruction", buildSystemInstruction())
             .put("contents", history)
             .put("tools", buildTools())
+            .put("generationConfig", generationConfig)
 
         OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
             writer.write(payload.toString())
         }
 
-        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val stream = if (conn.responseCode in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
         val responseStr = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
         conn.disconnect()
         return JSONObject(responseStr)
@@ -125,11 +128,11 @@ class GeminiHelper(private val context: Context) {
 
     private fun buildSystemInstruction(): JSONObject {
         val prompt = """
-            Your name is Baarish. You are a warm, smart, completely hands-free personal AI assistant on an Android phone in India.
-            Keep every answer short, clear, and conversational. Never use markdown symbols like *, #, or bullet points because your replies are spoken aloud.
+            Your name is Baarish. You are a fast, warm, hands-free personal AI assistant on an Android phone in India.
+            Keep replies short (1-3 sentences), natural, and conversational. Never use markdown symbols like *, #, or bullet points because your replies are spoken aloud.
             You have tools to make_call, send_sms, and open_whatsapp.
-            IMPORTANT: Before calling make_call, send_sms, or open_whatsapp, ask a brief 1-sentence confirmation first (for example: "Should I call Mom?" or "Send 'On my way' to Rahul by SMS?"), UNLESS the user already clearly confirmed it.
-            If multiple contacts match a name, list the matching names and ask which one they want.
+            Before calling make_call, send_sms, or open_whatsapp, ask a quick 1-sentence confirmation first unless the user already confirmed.
+            If multiple contacts match a name, list them and ask which one.
         """.trimIndent()
 
         return JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
@@ -142,7 +145,7 @@ class GeminiHelper(private val context: Context) {
             .put("parameters", JSONObject()
                 .put("type", "OBJECT")
                 .put("properties", JSONObject()
-                    .put("contact_name", JSONObject().put("type", "STRING").put("description", "Name of the contact to call"))
+                    .put("contact_name", JSONObject().put("type", "STRING").put("description", "Name of the contact"))
                 )
                 .put("required", JSONArray().put("contact_name"))
             )
@@ -154,7 +157,7 @@ class GeminiHelper(private val context: Context) {
                 .put("type", "OBJECT")
                 .put("properties", JSONObject()
                     .put("contact_name", JSONObject().put("type", "STRING").put("description", "Name of the contact"))
-                    .put("message", JSONObject().put("type", "STRING").put("description", "The SMS text message to send"))
+                    .put("message", JSONObject().put("type", "STRING").put("description", "The SMS text message"))
                 )
                 .put("required", JSONArray().put("contact_name").put("message"))
             )
@@ -166,7 +169,7 @@ class GeminiHelper(private val context: Context) {
                 .put("type", "OBJECT")
                 .put("properties", JSONObject()
                     .put("contact_name", JSONObject().put("type", "STRING").put("description", "Name of the contact"))
-                    .put("message", JSONObject().put("type", "STRING").put("description", "The WhatsApp message text"))
+                    .put("message", JSONObject().put("type", "STRING").put("description", "The WhatsApp message"))
                 )
                 .put("required", JSONArray().put("contact_name").put("message"))
             )
@@ -180,16 +183,14 @@ class GeminiHelper(private val context: Context) {
         val message = args.optString("message", "").trim()
 
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            return "Contacts permission is not granted yet. Ask the user to grant permissions in the app."
+            return "Contacts permission is not granted. Open Settings inside the app to grant permissions."
         }
 
         val matches = findContacts(contactName)
-        if (matches.isEmpty()) {
-            return "No contact found matching '$contactName'."
-        }
+        if (matches.isEmpty()) return "No contact found matching '$contactName'."
         if (matches.size > 1) {
             val names = matches.take(4).joinToString(", ") { it.first }
-            return "Multiple contacts matched: $names. Ask the user which one they mean."
+            return "Multiple contacts matched: $names. Ask the user which one."
         }
 
         val (matchedName, rawNumber) = matches.first()
@@ -225,18 +226,15 @@ class GeminiHelper(private val context: Context) {
                     }
                     "SMS sent to $matchedName."
                 } catch (e: Exception) {
-                    "Could not send SMS. Ask the user to enable Allow restricted settings for Baarish in phone Settings, Apps."
+                    "Could not send SMS. Ask the user to enable Allow restricted settings for Baarish."
                 }
             }
 
             "open_whatsapp" -> {
-                var digits = rawNumber.replace(Regex("[^0-9+]"), "")
-                digits = digits.removePrefix("+")
-                if (digits.length == 10) {
-                    digits = "91$digits"
-                } else if (digits.startsWith("0") && digits.length == 11) {
-                    digits = "91" + digits.substring(1)
-                }
+                var digits = rawNumber.replace(Regex("[^0-9+]"), "").removePrefix("+")
+                if (digits.length == 10) digits = "91$digits"
+                else if (digits.startsWith("0") && digits.length == 11) digits = "91" + digits.substring(1)
+
                 val url = "https://api.whatsapp.com/send?phone=$digits&text=${Uri.encode(message)}"
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -273,18 +271,9 @@ class GeminiHelper(private val context: Context) {
                 val lower = name.lowercase()
                 if (!seenNames.contains(lower)) {
                     when {
-                        lower == q -> {
-                            seenNames.add(lower)
-                            exact.add(name to num)
-                        }
-                        lower.startsWith(q) -> {
-                            seenNames.add(lower)
-                            starts.add(name to num)
-                        }
-                        lower.contains(q) -> {
-                            seenNames.add(lower)
-                            contains.add(name to num)
-                        }
+                        lower == q -> { seenNames.add(lower); exact.add(name to num) }
+                        lower.startsWith(q) -> { seenNames.add(lower); starts.add(name to num) }
+                        lower.contains(q) -> { seenNames.add(lower); contains.add(name to num) }
                     }
                 }
             }
