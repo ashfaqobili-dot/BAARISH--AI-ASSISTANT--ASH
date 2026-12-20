@@ -30,9 +30,10 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.text.TextUtils
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.WindowManager
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -44,7 +45,6 @@ import org.vosk.android.SpeechService
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
-import kotlin.math.abs
 
 class BaarishService : Service(), TextToSpeech.OnInitListener {
 
@@ -66,7 +66,10 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var androidRecognizer: SpeechRecognizer? = null
     private var windowManager: WindowManager? = null
-    private var floatingOrb: TextView? = null
+    private var popupRoot: LinearLayout? = null
+    private var popupOrb: TextView? = null
+    private var popupStatus: TextView? = null
+    private var popupText: TextView? = null
     private var orbAnimator: ObjectAnimator? = null
     @Volatile private var isWakingUp = false
     private var inOverlayConversation = false
@@ -95,7 +98,8 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
         if (status != TextToSpeech.SUCCESS) return
         val res = tts?.setLanguage(Locale("en", "IN"))
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
-        tts?.setSpeechRate(1.12f)
+        applySavedVoice()
+        tts?.setSpeechRate(1.1f)
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
@@ -110,6 +114,12 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
             }
         })
         ttsReady = true
+    }
+
+    private fun applySavedVoice() {
+        val name = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("tts_voice_name", null) ?: return
+        val match = tts?.voices?.firstOrNull { it.name == name }
+        if (match != null) tts?.voice = match
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -177,12 +187,10 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun triggerWakeUp() {
-        isWakingUp = true
-        stopWakeListening()
+        isWakingUp = true; stopWakeListening()
         val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         if (!km.isKeyguardLocked && Settings.canDrawOverlays(this)) {
-            mainHandler.post { startOverlayConversation() }
-            return
+            mainHandler.post { startOverlayConversation() }; return
         }
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -194,8 +202,7 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
             putExtra("WAKE_UP", true)
         }
         val pi = PendingIntent.getActivity(this, 0, wakeIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notif = NotificationCompat.Builder(this, CH_WAKE)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        val notif = NotificationCompat.Builder(this, CH_WAKE).setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Baarish is listening").setContentText("Tap if screen did not open")
             .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL)
             .setFullScreenIntent(pi, true).setAutoCancel(true).build()
@@ -205,21 +212,22 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
 
     private fun startOverlayConversation() {
         val key = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("gemini_key", "") ?: ""
-        inOverlayConversation = true; silenceCount = 0; showFloatingOrb()
+        inOverlayConversation = true; silenceCount = 0; showSiriPopup()
         if (key.isEmpty()) { speakInBackground("Please open Baarish and save your Gemini API key in settings.", true); return }
         mainHandler.postDelayed({ if (inOverlayConversation) speakInBackground("Yes?", false) }, 120)
     }
 
     private fun speakInBackground(text: String, stopAfter: Boolean) {
         val clean = text.replace("*", "").replace("#", "")
-        updateOrbVisual("SPEAKING")
+        updatePopupVisual("SPEAKING", clean)
+        applySavedVoice()
         if (ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "${if (stopAfter) "BG_BYE_" else "BG_CONT_"}${System.currentTimeMillis()}")
         else if (stopAfter) finishOverlayConversation() else startBackgroundListening()
     }
 
     private fun startBackgroundListening() {
         if (!inOverlayConversation) return
-        updateOrbVisual("LISTENING")
+        updatePopupVisual("LISTENING", null)
         destroyAndroidRecognizer()
         mainHandler.postDelayed({
             if (!inOverlayConversation) return@postDelayed
@@ -229,7 +237,7 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
                     override fun onBeginningOfSpeech() {}
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() { updateOrbVisual("THINKING") }
+                    override fun onEndOfSpeech() { updatePopupVisual("THINKING", null) }
                     override fun onError(error: Int) {
                         if (!inOverlayConversation) return
                         when (error) {
@@ -252,11 +260,11 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
                             return
                         }
                         silenceCount = 0
+                        updatePopupVisual("THINKING", "You: $userText")
                         val lower = userText.lowercase()
                         if (lower in listOf("bye", "goodbye", "stop", "exit") || lower.contains("bye baarish") || lower.contains("that's all")) {
                             inOverlayConversation = false; speakInBackground("Okay, call me anytime!", true); return
                         }
-                        updateOrbVisual("THINKING")
                         val key = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("gemini_key", "") ?: ""
                         Thread {
                             val reply = geminiHelper.sendMessage(key, userText)
@@ -284,58 +292,91 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun endOverlayConversationNow() {
-        inOverlayConversation = false; destroyAndroidRecognizer(); hideFloatingOrb()
+        inOverlayConversation = false; destroyAndroidRecognizer(); hideSiriPopup()
     }
 
-    private fun showFloatingOrb() {
-        if (floatingOrb != null || !Settings.canDrawOverlays(this)) return
-        val sz = (64 * resources.displayMetrics.density).toInt()
-        val p = WindowManager.LayoutParams(sz, sz, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 24; y = 260 }
-        val orb = TextView(this).apply { gravity = Gravity.CENTER; text = "🎙️"; textSize = 24f; setTextColor(Color.WHITE); elevation = 14f }
-        var ix = 0; var iy = 0; var tx = 0f; var ty = 0f; var drag = false
-        orb.setOnTouchListener { _, e ->
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> { ix = p.x; iy = p.y; tx = e.rawX; ty = e.rawY; drag = false; true }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (tx - e.rawX).toInt(); val dy = (e.rawY - ty).toInt()
-                    if (abs(dx) > 10 || abs(dy) > 10) drag = true
-                    if (drag) { p.x = ix + dx; p.y = iy + dy; try { windowManager?.updateViewLayout(orb, p) } catch (_: Exception) {} }
-                    true
-                }
-                MotionEvent.ACTION_UP -> { if (!drag) { tts?.stop(); finishOverlayConversation() }; true }
-                else -> false
+    private fun showSiriPopup() {
+        if (popupRoot != null || !Settings.canDrawOverlays(this)) return
+        val d = resources.displayMetrics.density
+        val widthPx = (resources.displayMetrics.widthPixels * 0.92).toInt()
+        val params = WindowManager.LayoutParams(
+            widthPx, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = (28 * d).toInt() }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * d).toInt(), (14 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
+            elevation = 20f
+            background = GradientDrawable().apply {
+                cornerRadius = 24f * d
+                setColor(Color.parseColor("#F20B1020"))
+                setStroke(3, Color.parseColor("#6638BDF8"))
             }
         }
-        floatingOrb = orb
-        try { windowManager?.addView(orb, p); updateOrbVisual("LISTENING") } catch (_: Exception) { floatingOrb = null }
+
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val orbSz = (42 * d).toInt()
+        val orb = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(orbSz, orbSz)
+            gravity = Gravity.CENTER; text = "🎙️"; textSize = 18f; setTextColor(Color.WHITE)
+        }
+        val statusTv = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (12 * d).toInt() }
+            text = "Baarish • Listening..."; textSize = 14f; setTextColor(Color.parseColor("#38BDF8"))
+        }
+        val closeBtn = TextView(this).apply {
+            text = "✕"; textSize = 18f; setTextColor(Color.parseColor("#94A3B8"))
+            setPadding((12 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt())
+            setOnClickListener { tts?.stop(); finishOverlayConversation() }
+        }
+        header.addView(orb); header.addView(statusTv); header.addView(closeBtn)
+
+        val bodyTv = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * d).toInt() }
+            text = "Speak naturally..."; textSize = 15f; setTextColor(Color.parseColor("#F1F5F9"))
+            maxLines = 5; ellipsize = TextUtils.TruncateAt.END
+        }
+
+        card.addView(header); card.addView(bodyTv)
+        popupRoot = card; popupOrb = orb; popupStatus = statusTv; popupText = bodyTv
+
+        try { windowManager?.addView(card, params); updatePopupVisual("LISTENING", null) }
+        catch (_: Exception) { popupRoot = null }
     }
 
-    private fun updateOrbVisual(state: String) {
-        val orb = floatingOrb ?: return
+    private fun updatePopupVisual(state: String, bodyMessage: String?) {
+        val orb = popupOrb ?: return
         mainHandler.post {
             orbAnimator?.cancel()
-            val (colors, icon) = when (state) {
-                "LISTENING" -> intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#2563EB")) to "🎙️"
-                "THINKING" -> intArrayOf(Color.parseColor("#A855F7"), Color.parseColor("#4F46E5")) to "✨"
-                else -> intArrayOf(Color.parseColor("#10B981"), Color.parseColor("#0284C7")) to "🔊"
+            val (colors, icon, label) = when (state) {
+                "LISTENING" -> Triple(intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#2563EB")), "🎙️", "Baarish • Listening...")
+                "THINKING" -> Triple(intArrayOf(Color.parseColor("#A855F7"), Color.parseColor("#4F46E5")), "✨", "Baarish • Thinking...")
+                else -> Triple(intArrayOf(Color.parseColor("#10B981"), Color.parseColor("#0284C7")), "🔊", "Baarish • Speaking...")
             }
             orb.text = icon
             orb.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
-                shape = GradientDrawable.OVAL; setStroke(4, Color.parseColor("#88FFFFFF"))
+                shape = GradientDrawable.OVAL; setStroke(3, Color.parseColor("#88FFFFFF"))
             }
-            orbAnimator = ObjectAnimator.ofPropertyValuesHolder(orb, PropertyValuesHolder.ofFloat("scaleX", 1f, 1.14f), PropertyValuesHolder.ofFloat("scaleY", 1f, 1.14f)).apply {
-                duration = 550L; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
+            popupStatus?.text = label
+            popupStatus?.setTextColor(Color.parseColor(when (state) {
+                "LISTENING" -> "#38BDF8"; "THINKING" -> "#C084FC"; else -> "#34D399"
+            }))
+            if (!bodyMessage.isNullOrEmpty()) popupText?.text = bodyMessage
+
+            orbAnimator = ObjectAnimator.ofPropertyValuesHolder(orb, PropertyValuesHolder.ofFloat("scaleX", 1f, 1.15f), PropertyValuesHolder.ofFloat("scaleY", 1f, 1.15f)).apply {
+                duration = 520L; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
             }
         }
     }
 
-    private fun hideFloatingOrb() {
+    private fun hideSiriPopup() {
         mainHandler.post {
             orbAnimator?.cancel(); orbAnimator = null
-            floatingOrb?.let { try { windowManager?.removeView(it) } catch (_: Exception) {} }
-            floatingOrb = null
+            popupRoot?.let { try { windowManager?.removeView(it) } catch (_: Exception) {} }
+            popupRoot = null; popupOrb = null; popupStatus = null; popupText = null
         }
     }
 
@@ -346,27 +387,4 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
     private fun createNotificationChannels() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_BG, "Baarish Background Listener", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CH_WAKE, "Baarish Wake Alert", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
-    }
-
-    private fun buildForegroundNotification(text: String): Notification {
-        val pi = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CH_BG).setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Baarish AI").setContentText(text).setContentIntent(pi).setOngoing(true).build()
-    }
-
-    override fun onDestroy() {
-        isRunning = false; endOverlayConversationNow(); tts?.shutdown(); stopWakeListening()
-        model?.close(); model = null; super.onDestroy()
-    }
-
-    override fun onBind(intent: Intent?): IBinder? = null
-}
-
-class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED && context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getBoolean("service_enabled", false)) {
-            ContextCompat.startForegroundService(context, Intent(context, BaarishService::class.java).apply { action = BaarishService.ACTION_START })
-        }
-    }
-}
+        nm.createNotificationChannel
