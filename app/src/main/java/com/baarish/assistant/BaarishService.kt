@@ -389,8 +389,15 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
         nm.createNotificationChannel(NotificationChannel(CH_BG, "Baarish Background Listener", NotificationManager.IMPORTANCE_LOW))
             }
 
-    override fun onBind(intent: Intent?): IBinder? {
+     private fun buildForegroundNotification(text: String = "Listening..."): Notification {
+        return NotificationCompat.Builder(this, CH_BG)
+            .setContentTitle("Baarish Assistant")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setOngoing(true)
+            .build()
+     }
+         override fun onBind(intent: Intent?): IBinder? {
         return null
     }
 }
-
