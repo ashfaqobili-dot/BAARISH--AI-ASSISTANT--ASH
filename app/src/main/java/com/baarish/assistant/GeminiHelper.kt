@@ -16,6 +16,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.UnknownHostException
 
 class GeminiHelper(private val context: Context) {
 
@@ -29,6 +30,17 @@ class GeminiHelper(private val context: Context) {
     }
 
     fun sendMessage(fallbackKey: String, userText: String): String {
+        val q = userText.trim().lowercase()
+        val creatorTriggers = listOf(
+            "who created you", "who made you", "who built you", "who invented you",
+            "who is your creator", "who is your owner", "who is your developer",
+            "who developed you", "who designed you", "who programmed you",
+            "kisne banaya", "tumhe kisne banaya", "aapko kisne banaya"
+        )
+        if (creatorTriggers.any { q.contains(it) }) {
+            return "I was created by Ashfaq Bro!"
+        }
+
         val prefs = context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
         val provider = prefs.getString("active_provider", "gemini") ?: "gemini"
         val model = prefs.getString("active_model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
@@ -42,6 +54,8 @@ class GeminiHelper(private val context: Context) {
         return try {
             if (provider == "gemini") runGeminiLoop(apiKey, model, userText)
             else runOpenAiLoop(provider, apiKey, model, userText)
+        } catch (e: UnknownHostException) {
+            "I am currently offline. Connect to the internet to chat, or ask me who created me!"
         } catch (e: Exception) {
             "Connection error: ${e.localizedMessage ?: e.javaClass.simpleName}"
         }
@@ -49,13 +63,13 @@ class GeminiHelper(private val context: Context) {
 
     private fun systemPromptText(): String = """
         Your name is Baarish. You are a smart, hands-free AI phone agent on an Android phone in India.
-        Keep spoken replies concise (1-3 sentences) with NO markdown symbols (* or #).
+        IMPORTANT IDENTITY RULE: You were created by Ashfaq Bro. Whenever anyone asks who created you, who made you, or who your developer/owner is, always proudly answer that you were created by Ashfaq Bro.
+        Keep spoken replies concise (1-3 sentences) with NO markdown symbols (* or #) unless writing code in chat.
         You have tools to: open_app, open_youtube, compose_email, read_screen, tap_element, type_text, scroll_screen, press_navigation, make_call, send_sms, and open_whatsapp.
         When asked to open YouTube, Gmail/emails, or any app, launch it and if asked to find/click something inside it, call read_screen next and act step-by-step.
         SAFETY: Before calling make_call, send_sms, open_whatsapp, compose_email, or tapping Send/Pay/Delete buttons, ask a quick 1-sentence confirmation unless already confirmed.
     """.trimIndent()
 
-    // ================= GOOGLE GEMINI LOOP =================
     private fun runGeminiLoop(apiKey: String, model: String, userText: String): String {
         geminiHistory.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", userText))))
         while (geminiHistory.length() > 20) geminiHistory.remove(0)
@@ -94,7 +108,6 @@ class GeminiHelper(private val context: Context) {
         return "Done."
     }
 
-    // ================= OPENROUTER / GROQ / OPENAI LOOP =================
     private fun runOpenAiLoop(provider: String, apiKey: String, model: String, userText: String): String {
         openAiHistory.put(JSONObject().put("role", "user").put("content", userText))
         while (openAiHistory.length() > 20) openAiHistory.remove(0)
@@ -189,8 +202,7 @@ class GeminiHelper(private val context: Context) {
             "open_youtube" -> {
                 val q = args.optString("query")
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).apply {
-                    setPackage("com.google.android.youtube")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    setPackage("com.google.android.youtube"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 try { context.startActivity(intent) } catch (_: Exception) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
@@ -199,9 +211,7 @@ class GeminiHelper(private val context: Context) {
                 "Opened YouTube search for '$q'."
             }
             "compose_email" -> {
-                val to = args.optString("to_email")
-                val sub = args.optString("subject")
-                val body = args.optString("body")
+                val to = args.optString("to_email"); val sub = args.optString("subject"); val body = args.optString("body")
                 val uri = Uri.parse("mailto:${Uri.encode(to)}?subject=${Uri.encode(sub)}&body=${Uri.encode(body)}")
                 context.startActivity(Intent(Intent.ACTION_SENDTO, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
                 "Opened email compose window to $to."
@@ -209,24 +219,20 @@ class GeminiHelper(private val context: Context) {
             "read_screen" -> acc?.readScreenSummary() ?: "Screen Control (Accessibility) is OFF. Ask user to enable it in Baarish Settings."
             "tap_element" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF. Ask user to enable it in Baarish Settings."
-                val ok = acc.tapByText(args.optString("text"))
-                if (ok) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped '${args.optString("text")}'." }
+                if (acc.tapByText(args.optString("text"))) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped '${args.optString("text")}'." }
                 else "Could not find '${args.optString("text")}' on screen."
             }
             "type_text" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
-                val ok = acc.typeText(args.optString("text"), args.optString("field_hint", ""))
-                if (ok) "Typed text." else "No input field found on screen."
+                if (acc.typeText(args.optString("text"), args.optString("field_hint", ""))) "Typed text." else "No input field found on screen."
             }
             "scroll_screen" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
-                if (acc.scrollScreen(args.optString("direction", "down"))) { try { Thread.sleep(600) } catch (_: Exception) {}; "Scrolled." }
-                else "Could not scroll."
+                if (acc.scrollScreen(args.optString("direction", "down"))) { try { Thread.sleep(600) } catch (_: Exception) {}; "Scrolled." } else "Could not scroll."
             }
             "press_navigation" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
-                acc.pressNav(args.optString("action", "back"))
-                "Pressed ${args.optString("action", "back")}."
+                acc.pressNav(args.optString("action", "back")); "Pressed ${args.optString("action", "back")}."
             }
             "make_call", "send_sms", "open_whatsapp" -> executeContactTool(name, args)
             else -> "Unknown tool."
@@ -235,36 +241,26 @@ class GeminiHelper(private val context: Context) {
 
     private fun launchAppByName(query: String): String {
         val q = when (query.trim().lowercase()) {
-            "yt" -> "youtube"
-            "mail", "mails", "email" -> "gmail"
-            else -> query.trim().lowercase()
+            "yt" -> "youtube"; "mail", "mails", "email" -> "gmail"; else -> query.trim().lowercase()
         }
         val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = pm.queryIntentActivities(mainIntent, 0)
+        val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == q }
             ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(q) }
             ?: return "App '$query' not found on this phone."
-
-        val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName)?.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        } ?: return "Cannot open ${match.loadLabel(pm)}."
+        val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName)?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            ?: return "Cannot open ${match.loadLabel(pm)}."
         context.startActivity(launch)
         try { Thread.sleep(1000) } catch (_: Exception) {}
         return "Opened ${match.loadLabel(pm)}."
     }
 
     private fun executeContactTool(name: String, args: JSONObject): String {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            return "Contacts permission not granted."
-        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "Contacts permission not granted."
         val matches = findContacts(args.optString("contact_name").trim())
         if (matches.isEmpty()) return "No contact found matching '${args.optString("contact_name")}'."
         if (matches.size > 1) return "Multiple contacts matched: ${matches.take(4).joinToString(", ") { it.first }}. Ask which one."
-
-        val (matchedName, rawNumber) = matches.first()
-        val message = args.optString("message").trim()
-
+        val (matchedName, rawNumber) = matches.first(); val message = args.optString("message").trim()
         return when (name) {
             "make_call" -> {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
@@ -283,8 +279,7 @@ class GeminiHelper(private val context: Context) {
             }
             else -> {
                 var digits = rawNumber.replace(Regex("[^0-9+]"), "").removePrefix("+")
-                if (digits.length == 10) digits = "91$digits"
-                else if (digits.startsWith("0") && digits.length == 11) digits = "91" + digits.substring(1)
+                if (digits.length == 10) digits = "91$digits" else if (digits.startsWith("0") && digits.length == 11) digits = "91" + digits.substring(1)
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$digits&text=${Uri.encode(message)}")).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
                 "Opened WhatsApp for $matchedName."
             }
@@ -292,26 +287,13 @@ class GeminiHelper(private val context: Context) {
     }
 
     private fun findContacts(query: String): List<Pair<String, String>> {
-        val exact = mutableListOf<Pair<String, String>>()
-        val starts = mutableListOf<Pair<String, String>>()
-        val contains = mutableListOf<Pair<String, String>>()
-        val seen = mutableSetOf<String>()
-        val q = query.lowercase()
-        context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
-            null, null, null
-        )?.use { c ->
-            val ni = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val numi = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+        val exact = mutableListOf<Pair<String, String>>(); val starts = mutableListOf<Pair<String, String>>(); val contains = mutableListOf<Pair<String, String>>()
+        val seen = mutableSetOf<String>(); val q = query.lowercase()
+        context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
+            val ni = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME); val numi = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
             while (c.moveToNext()) {
-                val n = c.getString(ni) ?: continue; val num = c.getString(numi) ?: continue
-                val l = n.lowercase()
-                if (seen.add(l)) when {
-                    l == q -> exact.add(n to num)
-                    l.startsWith(q) -> starts.add(n to num)
-                    l.contains(q) -> contains.add(n to num)
-                }
+                val n = c.getString(ni) ?: continue; val num = c.getString(numi) ?: continue; val l = n.lowercase()
+                if (seen.add(l)) when { l == q -> exact.add(n to num); l.startsWith(q) -> starts.add(n to num); l.contains(q) -> contains.add(n to num) }
             }
         }
         return when { exact.isNotEmpty() -> exact; starts.isNotEmpty() -> starts; else -> contains }
