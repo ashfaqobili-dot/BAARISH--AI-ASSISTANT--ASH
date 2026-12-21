@@ -99,7 +99,7 @@ class BaarishService : Service() {
             ACTION_PAUSE -> { endOverlayConversationNow(); stopWakeListening(); return START_STICKY }
             ACTION_RESUME -> { isWakingUp = false; if (!inOverlayConversation) startWakeListening(); return START_STICKY }
             else -> {
-                val n = buildForegroundNotification("Starting 'Hey Baarish'...")
+                val n = buildForegroundNotification("Starting 'Hey Rain / Hey Baarish'...")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
                 isRunning = true; isWakingUp = false; initModelAndListen(); return START_STICKY
             }
@@ -131,7 +131,7 @@ class BaarishService : Service() {
         val m = model ?: return
         if (speechService != null || inOverlayConversation) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        try { speechService = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(voskListener) }; updateBgNotification("✅ Active: Say 'Hey Baarish'") }
+        try { speechService = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(voskListener) }; updateBgNotification("✅ Active: Say 'Hey Rain' or 'Hey Baarish'") }
         catch (e: Exception) { updateBgNotification("❌ Mic busy: ${e.message}") }
     }
 
@@ -146,7 +146,16 @@ class BaarishService : Service() {
         lastHeardDebug = text
         val now = System.currentTimeMillis()
         if (isFinal || now - lastNotifUpdate > 1600) { lastNotifUpdate = now; updateBgNotification("✅ Active (Heard: \"$text\")") }
-        val wakes = listOf("hey baarish", "hey barish", "hey parish", "hey varish", "hi baarish", "hi barish", "a barish", "hey bareesh", "hey boris", "hey barry", "hey harish", "hey paresh", "hey naresh", "hey polish", "hey british", "hey body", "hey buddies", "hey boys", "baarish", "barish", "bareesh")
+        val wakes = listOf(
+            "hey rain", "hey reign", "hi rain", "a rain", "hey ray", "hey brain", "hey train", "hey lane",
+            "hey baarish", "hey barish", "baarish", "barish", "bareesh",
+            "bi racial", "biracial", "riches", "bearish", "hey irish", "irish",
+            "by rich", "buy rich", "my rich", "hey rich", "hi rich",
+            "hey parish", "parish", "hey perish", "perish", "hey varish",
+            "hey relish", "relish", "hey radish", "radish", "hey bash",
+            "a barish", "hi barish", "hey boris", "hey barry", "hey harish",
+            "hey paresh", "hey polish", "hey british", "hey body", "hey buddies"
+        )
         if (wakes.any { text.contains(it) }) triggerWakeUp()
     }
 
@@ -154,6 +163,10 @@ class BaarishService : Service() {
         isWakingUp = true; stopWakeListening()
         val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         if (!km.isKeyguardLocked && Settings.canDrawOverlays(this)) { mainHandler.post { startOverlayConversation() }; return }
+        launchFullScreenWake()
+    }
+
+    private fun launchFullScreenWake() {
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             @Suppress("DEPRECATION")
@@ -163,16 +176,19 @@ class BaarishService : Service() {
         val pi = PendingIntent.getActivity(this, 0, wi, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, CH_WAKE).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Baarish is listening").setContentText("Tap to open Baarish").setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setFullScreenIntent(pi, true).setAutoCancel(true).build()
         getSystemService(NotificationManager::class.java).notify(102, n)
-        try { startActivity(wi) } catch (_: Exception) {}
+        try { (BaarishAccessibilityService.instance ?: this).startActivity(wi) } catch (_: Exception) { isWakingUp = false; startWakeListening() }
+    }
+
+    private fun getActiveKey(): String {
+        val prefs = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+        val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
+        return prefs.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (prefs.getString("gemini_key", "") ?: "")
     }
 
     private fun startOverlayConversation() {
-        val prefs = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
-        val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
-        val key = prefs.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (prefs.getString("gemini_key", "") ?: "")
         inOverlayConversation = true; silenceCount = 0; showSiriPopup()
-        if (key.isEmpty()) { speakInBackground("Please open Baarish and connect your AI model in settings.", true); return }
-        mainHandler.postDelayed({ if (inOverlayConversation) speakInBackground("Yes?", false) }, 100)
+        if (getActiveKey().isEmpty()) { speakInBackground("Please open Baarish and connect your AI model in settings.", true); return }
+        mainHandler.postDelayed({ if (inOverlayConversation) speakInBackground("Yes?", false) }, 120)
     }
 
     private fun speakInBackground(text: String, stopAfter: Boolean) {
@@ -200,7 +216,7 @@ class BaarishService : Service() {
                                 silenceCount++; if (silenceCount >= 2) { inOverlayConversation = false; speakInBackground("Going back to sleep.", true) } else speakInBackground("Say that again?", false)
                             }
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> startBackgroundListening()
-                            else -> finishOverlayConversation()
+                            else -> { endOverlayConversationNow(); launchFullScreenWake() }
                         }
                     }
                     override fun onResults(results: Bundle?) {
@@ -210,7 +226,7 @@ class BaarishService : Service() {
                         silenceCount = 0; updatePopupVisual("THINKING", "You: $userText")
                         val lower = userText.lowercase()
                         if (lower in listOf("bye", "goodbye", "stop", "exit") || lower.contains("bye baarish") || lower.contains("that's all")) { inOverlayConversation = false; speakInBackground("Okay, call me anytime!", true); return }
-                        val key = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("gemini_key", "") ?: ""
+                        val key = getActiveKey()
                         Thread { val r = geminiHelper.sendMessage(key, userText); mainHandler.post { if (inOverlayConversation) speakInBackground(r, false) } }.start()
                     }
                     override fun onPartialResults(p: Bundle?) {}
@@ -223,7 +239,7 @@ class BaarishService : Service() {
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
             }
             androidRecognizer?.startListening(ri)
-        }, 80)
+        }, 250)
     }
 
     private fun finishOverlayConversation() { endOverlayConversationNow(); isWakingUp = false; if (isRunning) startWakeListening() }
@@ -289,8 +305,4 @@ class BaarishService : Service() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED && context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getBoolean("service_enabled", false)) {
-            ContextCompat.startForegroundService(context, Intent(context, BaarishService::class.java).apply { action = BaarishService.ACTION_START })
-        }
-    }
-}
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED && context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getBoolean("s
