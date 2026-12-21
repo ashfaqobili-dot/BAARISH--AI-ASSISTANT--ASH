@@ -25,7 +25,6 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -67,8 +66,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
+            setShowWhenLocked(true); setTurnScreenOn(true)
         } else {
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
@@ -94,20 +92,37 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         btnToggleService.setOnClickListener { toggleBackgroundService() }
 
         animateOrb("IDLE")
-        updateServiceButton()
         requestBasicPermissions()
 
-        val savedKey = prefs.getString("gemini_key", "") ?: ""
-        if (savedKey.isEmpty()) addBubble("Welcome! Tap ⚙️ to save your Gemini API key & choose my voice.", false)
-        else addBubble("Hey! Type a message, tap the orb, or say 'Hey Baarish'.", false)
+        if (getActiveKey().isEmpty()) {
+            addBubble("Welcome! Let's connect an AI model first.", false)
+            startActivity(Intent(this, ConnectActivity::class.java))
+        } else {
+            addBubble("Hey! Ask me to open YouTube, check Gmail, read your screen, call, or chat!", false)
+        }
 
         if (intent.getBooleanExtra("WAKE_UP", false)) startConversation(true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateServiceButton()
+        if (!inConversation) {
+            val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
+            val msg = if (getActiveKey().isEmpty()) "● Not Connected (Tap ⚙️)" else "● Ready ($prov)"
+            updateStatus(msg, if (getActiveKey().isEmpty()) "#F59E0B" else "#60A5FA")
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("WAKE_UP", false)) startConversation(true)
+    }
+
+    private fun getActiveKey(): String {
+        val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
+        return prefs.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (prefs.getString("gemini_key", "") ?: "")
     }
 
     override fun onInit(status: Int) {
@@ -141,12 +156,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun sendTypedMessage() {
         val text = etChat.text.toString().trim()
         if (text.isEmpty()) return
-        val apiKey = prefs.getString("gemini_key", "") ?: ""
-        if (apiKey.isEmpty()) {
-            showSettingsDialog()
-            Toast.makeText(this, "Save your Gemini API key first", Toast.LENGTH_SHORT).show()
-            return
-        }
+        val apiKey = getActiveKey()
+        if (apiKey.isEmpty()) { startActivity(Intent(this, ConnectActivity::class.java)); return }
+
         etChat.setText("")
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(etChat.windowToken, 0)
         addBubble(text, true)
@@ -157,7 +169,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             mainHandler.post {
                 addBubble(reply, false)
                 if (!inConversation) {
-                    updateStatus("● Ready", "#60A5FA")
+                    val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
+                    updateStatus("● Ready ($prov)", "#60A5FA")
                     animateOrb("IDLE")
                 }
             }
@@ -165,12 +178,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startConversation(fromWakeWord: Boolean) {
-        val apiKey = prefs.getString("gemini_key", "") ?: ""
-        if (apiKey.isEmpty()) {
-            showSettingsDialog()
-            Toast.makeText(this, "Paste your Gemini API key first", Toast.LENGTH_LONG).show()
-            return
-        }
+        if (getActiveKey().isEmpty()) { startActivity(Intent(this, ConnectActivity::class.java)); return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestBasicPermissions(); return
         }
@@ -231,7 +239,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             endConversation("Okay, call me anytime!"); return
                         }
                         updateStatus("● Thinking", "#C084FC"); animateOrb("THINKING")
-                        val apiKey = prefs.getString("gemini_key", "") ?: ""
+                        val apiKey = getActiveKey()
                         Thread {
                             val reply = geminiHelper.sendMessage(apiKey, userText)
                             mainHandler.post { if (inConversation) speakAndContinue(reply) }
@@ -270,37 +278,36 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showSettingsDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(52, 24, 52, 12) }
-        val input = EditText(this).apply {
-            hint = "Paste Gemini API Key here"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(prefs.getString("gemini_key", "") ?: "")
-        }
-        val btnVoice = Button(this).apply { text = "🗣️ Choose Baarish's Voice" }
-        val btnFix = Button(this).apply { text = "🔧 Fix Lock / Battery / SMS" }
-        box.addView(input); box.addView(btnVoice); box.addView(btnFix)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 12) }
+        val btnConnect = Button(this).apply { text = "🔌 Connect / Switch AI Model"; isAllCaps = false }
+        val btnVoice = Button(this).apply { text = "🗣️ Choose Baarish's Voice"; isAllCaps = false }
+        val btnScreen = Button(this).apply { text = "🤖 Enable Screen Control (YouTube/Mail)"; isAllCaps = false }
+        val btnFix = Button(this).apply { text = "🔧 Fix Lock / Battery / SMS"; isAllCaps = false }
+        box.addView(btnConnect); box.addView(btnVoice); box.addView(btnScreen); box.addView(btnFix)
 
         val dlg = AlertDialog.Builder(this).setTitle("Baarish Settings").setView(box)
-            .setPositiveButton("Save Key") { _, _ ->
-                prefs.edit().putString("gemini_key", input.text.toString().trim()).apply()
-                Toast.makeText(this, "API Key saved!", Toast.LENGTH_SHORT).show()
-            }
             .setNegativeButton("Clear Chat") { _, _ -> chatContainer.removeAllViews(); geminiHelper.clearHistory() }
-            .setNeutralButton("Close", null).create()
+            .setPositiveButton("Close", null).create()
 
+        btnConnect.setOnClickListener { dlg.dismiss(); startActivity(Intent(this, ConnectActivity::class.java)) }
         btnVoice.setOnClickListener { dlg.dismiss(); showVoicePickerDialog() }
+        btnScreen.setOnClickListener { dlg.dismiss(); openAccessibilitySetup() }
         btnFix.setOnClickListener { dlg.dismiss(); runPermissionWizard() }
         dlg.show()
+    }
+
+    private fun openAccessibilitySetup() {
+        AlertDialog.Builder(this).setTitle("Enable Screen Control")
+            .setMessage("In the next screen, tap 'Baarish Screen Control' and turn it ON.\n\nIf Android 16 says 'Restricted setting': go to ⚙️ -> Fix Lock / Battery / SMS -> Open App Info -> 3 dots (top right) -> Allow restricted settings first!")
+            .setPositiveButton("Open Accessibility") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun showVoicePickerDialog() {
         val voices = tts?.voices?.filter { it.locale.language == "en" || it.locale.language == "hi" }
             ?.sortedWith(compareBy({ it.locale.country != "IN" }, { it.locale.language }, { it.isNetworkConnectionRequired }, { it.name }))
             ?: emptyList()
-        if (voices.isEmpty()) {
-            Toast.makeText(this, "No extra voices found on this phone yet.", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (voices.isEmpty()) { Toast.makeText(this, "No extra voices found yet.", Toast.LENGTH_SHORT).show(); return }
         val savedName = prefs.getString("tts_voice_name", "")
         var selectedIdx = voices.indexOfFirst { it.name == savedName }.coerceAtLeast(0)
         val labels = voices.mapIndexed { i, v ->
@@ -315,18 +322,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         AlertDialog.Builder(this).setTitle("Tap a Voice to Preview")
             .setSingleChoiceItems(labels, selectedIdx) { _, which ->
-                selectedIdx = which
-                tts?.voice = voices[which]
+                selectedIdx = which; tts?.voice = voices[which]
                 tts?.speak("Hello! I am Baarish, your personal assistant.", TextToSpeech.QUEUE_FLUSH, null, "PREVIEW")
             }
             .setPositiveButton("Use This Voice") { _, _ ->
                 val chosen: Voice = voices[selectedIdx]
                 prefs.edit().putString("tts_voice_name", chosen.name).apply()
-                tts?.voice = chosen
-                Toast.makeText(this, "Voice saved!", Toast.LENGTH_SHORT).show()
+                tts?.voice = chosen; Toast.makeText(this, "Voice saved!", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel") { _, _ -> applySavedVoice() }
-            .show()
+            .setNegativeButton("Cancel") { _, _ -> applySavedVoice() }.show()
     }
 
     private fun animateOrb(state: String) {
@@ -356,8 +360,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val bubble = TextView(this).apply {
                 this.text = text; textSize = 15f
                 setTextColor(Color.parseColor(if (isUser) "#FFFFFF" else "#E2E8F0"))
-                setPadding(36, 22, 36, 22)
-                maxWidth = (resources.displayMetrics.widthPixels * 0.78).toInt()
+                setPadding(36, 22, 36, 22); maxWidth = (resources.displayMetrics.widthPixels * 0.78).toInt()
                 background = GradientDrawable().apply { cornerRadius = 36f; setColor(Color.parseColor(if (isUser) "#2563EB" else "#131B2E")) }
             }
             row.addView(bubble); chatContainer.addView(row)
@@ -374,44 +377,4 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestBasicPermissions(); return }
             prefs.edit().putBoolean("service_enabled", true).apply()
             ContextCompat.startForegroundService(this, Intent(this, BaarishService::class.java).apply { action = BaarishService.ACTION_START })
-            updateStatus("● 'Hey Baarish' Active", "#34D399")
-        }
-        mainHandler.postDelayed({ updateServiceButton() }, 300)
-    }
-
-    private fun updateServiceButton() {
-        val on = BaarishService.isRunning || prefs.getBoolean("service_enabled", false)
-        btnToggleService.text = if (on) "🎙️ Hey Baarish: ON" else "🎙️ Hey Baarish: OFF"
-        btnToggleService.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (on) "#065F46" else "#131B2E"))
-    }
-
-    private fun requestBasicPermissions() {
-        val needed = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) needed.add(Manifest.permission.POST_NOTIFICATIONS)
-            val missing = needed.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-    if (missing.isNotEmpty()) {
-        ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1001)
-    }
-    }
-        private fun updateStatus(text: String, colorHex: String) {
-        mainHandler.post {
-            tvStatus.text = text
-            tvStatus.setTextColor(Color.parseColor(colorHex))
-        }
-    }
-
-    private fun destroyRecognizer() {
-        mainHandler.post {
-            try {
-                speechRecognizer?.cancel()
-                speechRecognizer?.destroy()
-            } catch (_: Exception) {}
-            speechRecognizer = null
-        }
-    }
-
-    private fun runPermissionWizard() {
-        requestBasicPermissions()
-    }
-}
-
+            update
