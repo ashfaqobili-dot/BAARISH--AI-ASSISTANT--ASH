@@ -387,4 +387,10 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
     private fun createNotificationChannels() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_BG, "Baarish Background Listener", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel
+            }
+
+    override fun onBind(intent: Intent?): IBinder? {
+        return null
+    }
+}
+
