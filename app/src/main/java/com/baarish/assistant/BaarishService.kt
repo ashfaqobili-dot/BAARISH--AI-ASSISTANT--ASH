@@ -384,27 +384,4 @@ class BaarishService : Service() {
     private fun createNotificationChannels() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_BG, "Baarish Background Listener", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CH_WAKE, "Baarish Wake Alert", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
-    }
-
-    private fun buildForegroundNotification(text: String): Notification {
-        val pi = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CH_BG).setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Baarish AI").setContentText(text).setContentIntent(pi).setOngoing(true).build()
-    }
-
-    override fun onDestroy() {
-        isRunning = false; endOverlayConversationNow(); voiceEngine.shutdown(); stopWakeListening()
-        model?.close(); model = null; super.onDestroy()
-    }
-
-    override fun onBind(intent: Intent?): IBinder? = null
-}
-
-class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED && context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getBoolean("service_enabled", false)) {
-            ContextCompat.startForegroundService(context, Intent(context, BaarishService::class.java).apply { action = BaarishService.ACTION_START })
-        }
-    }
-}
+        nm.createNotificationChannel(NotificationChannel(CH_WAKE, "Baarish Wake Alert", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibili
