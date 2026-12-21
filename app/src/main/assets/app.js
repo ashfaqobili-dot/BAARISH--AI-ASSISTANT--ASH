@@ -1,6 +1,6 @@
 const bridge = window.BaarishBridge || null;
-let aiState = "IDLE"; // IDLE, LISTENING, THINKING, SPEAKING
-let animEnabled = true;
+let aiState = "IDLE";
+let animEnabled = localStorage.getItem("baarish_anim") !== "0";
 let audioLevel = 0.2;
 let inVoiceOverlay = false;
 let isMuted = false;
@@ -9,10 +9,10 @@ let chats = JSON.parse(localStorage.getItem("baarish_chats") || "[]");
 let activeChatId = null;
 
 // ===== 3D REALISTIC PARTICLE & PLASMA ORB =====
-const particles = Array.from({ length: 120 }, (_, i) => {
-  const phi = Math.acos(1 - (2 * (i + 0.5)) / 120);
+const particles = Array.from({ length: 110 }, (_, i) => {
+  const phi = Math.acos(1 - (2 * (i + 0.5)) / 110);
   const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-  return { phi, theta, size: 1 + (i % 3) * 0.6, speed: 0.4 + (i % 5) * 0.12 };
+  return { phi, theta, size: 1 + (i % 3) * 0.55, speed: 0.4 + (i % 5) * 0.12 };
 });
 
 let t = 0;
@@ -23,38 +23,36 @@ function renderOrb(canvasId) {
   const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
   ctx.clearRect(0, 0, w, h);
 
-  const palette = {
+  const pal = {
     IDLE: ["59,130,246", "139,92,246", "34,211,238"],
     LISTENING: ["34,211,238", "59,130,246", "165,243,252"],
     THINKING: ["168,85,247", "236,72,153", "99,102,241"],
     SPEAKING: ["16,185,129", "34,211,238", "59,130,246"]
   }[aiState] || ["59,130,246", "139,92,246", "34,211,238"];
 
-  const speedMult = aiState === "THINKING" ? 2.4 : aiState === "LISTENING" || aiState === "SPEAKING" ? 1.7 : 0.8;
-  const pulse = 1 + Math.sin(t * 2.4) * 0.04 + (aiState === "LISTENING" || aiState === "SPEAKING" ? audioLevel * 0.14 : 0);
+  const spd = aiState === "THINKING" ? 2.4 : (aiState === "LISTENING" || aiState === "SPEAKING") ? 1.7 : 0.8;
+  const pulse = 1 + Math.sin(t * 2.4) * 0.04 + ((aiState === "LISTENING" || aiState === "SPEAKING") ? audioLevel * 0.14 : 0);
   const baseR = (w * 0.3) * pulse;
 
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
 
-  // Volumetric core glow
   const core = ctx.createRadialGradient(cx, cy, baseR * 0.05, cx, cy, baseR * 1.45);
-  core.addColorStop(0, `rgba(${palette[2]}, 0.92)`);
-  core.addColorStop(0.38, `rgba(${palette[0]}, 0.55)`);
-  core.addColorStop(0.7, `rgba(${palette[1]}, 0.22)`);
+  core.addColorStop(0, `rgba(${pal[2]}, 0.92)`);
+  core.addColorStop(0.38, `rgba(${pal[0]}, 0.55)`);
+  core.addColorStop(0.7, `rgba(${pal[1]}, 0.22)`);
   core.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = core;
   ctx.beginPath();
   ctx.arc(cx, cy, baseR * 1.45, 0, Math.PI * 2);
   ctx.fill();
 
-  // Flowing holographic plasma rings
   for (let r = 0; r < 3; r++) {
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(t * (0.45 + r * 0.22) * (r % 2 === 0 ? 1 : -1) * speedMult);
+    ctx.rotate(t * (0.45 + r * 0.22) * (r % 2 === 0 ? 1 : -1) * spd);
     ctx.scale(1, 0.42 + r * 0.14);
-    ctx.strokeStyle = `rgba(${palette[r]}, 0.48)`;
+    ctx.strokeStyle = `rgba(${pal[r]}, 0.48)`;
     ctx.lineWidth = w > 200 ? 2.4 : 1.6;
     ctx.beginPath();
     ctx.arc(0, 0, baseR * (1.02 + r * 0.08), 0, Math.PI * 2);
@@ -62,22 +60,19 @@ function renderOrb(canvasId) {
     ctx.restore();
   }
 
-  // 3D projected orbiting particle sphere
-  const rotY = t * 0.55 * speedMult;
+  const rotY = t * 0.55 * spd;
   const rotX = Math.sin(t * 0.35) * 0.4;
   for (const p of particles) {
     const th = p.theta + rotY * p.speed;
-    let x = Math.sin(p.phi) * Math.cos(th);
-    let y = Math.cos(p.phi);
-    let z = Math.sin(p.phi) * Math.sin(th);
+    const x = Math.sin(p.phi) * Math.cos(th);
+    const y = Math.cos(p.phi);
+    const z = Math.sin(p.phi) * Math.sin(th);
     const y2 = y * Math.cos(rotX) - z * Math.sin(rotX);
     const z2 = y * Math.sin(rotX) + z * Math.cos(rotX);
     const depth = (z2 + 1.6) / 2.6;
-    const sx = cx + x * baseR * 1.06;
-    const sy = cy + y2 * baseR * 1.06;
-    ctx.fillStyle = `rgba(${palette[z2 > 0 ? 2 : 1]}, ${0.25 + depth * 0.7})`;
+    ctx.fillStyle = `rgba(${pal[z2 > 0 ? 2 : 1]}, ${0.25 + depth * 0.7})`;
     ctx.beginPath();
-    ctx.arc(sx, sy, p.size * depth * (w > 200 ? 1.3 : 1), 0, Math.PI * 2);
+    ctx.arc(cx + x * baseR * 1.06, cy + y2 * baseR * 1.06, p.size * depth * (w > 200 ? 1.3 : 1), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -86,23 +81,17 @@ function renderOrb(canvasId) {
 function renderWave() {
   const c = document.getElementById("waveCanvas");
   if (!c || !inVoiceOverlay) return;
-  const ctx = c.getContext("2d");
-  const w = c.width, h = c.height, mid = h / 2;
+  const ctx = c.getContext("2d"), w = c.width, h = c.height, mid = h / 2;
   ctx.clearRect(0, 0, w, h);
-
   const active = aiState === "LISTENING" || aiState === "SPEAKING";
   const amp = active ? 8 + audioLevel * 20 : aiState === "THINKING" ? 7 : 3;
-  const colors = ["#22d3ee", "#818cf8", "#a855f7"];
-
-  colors.forEach((col, idx) => {
+  ["#22d3ee", "#818cf8", "#a855f7"].forEach((col, idx) => {
     ctx.beginPath();
     ctx.strokeStyle = col;
     ctx.lineWidth = 2;
     for (let x = 0; x <= w; x += 4) {
-      const env = Math.sin((x / w) * Math.PI);
-      const y = mid + Math.sin(x * (0.03 + idx * 0.01) + t * (4 + idx)) * amp * env;
-      if (x === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      const y = mid + Math.sin(x * (0.03 + idx * 0.01) + t * (4 + idx)) * amp * Math.sin((x / w) * Math.PI);
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
   });
@@ -112,10 +101,9 @@ function animLoop() {
   if (animEnabled) {
     t += 0.025;
     renderOrb("orbCanvas");
-    if (inVoiceOverlay) {
-      renderOrb("voiceOrbCanvas");
-      renderWave();
-    }
+    if (inVoiceOverlay) { renderOrb("voiceOrbCanvas"); renderWave(); }
+  } else {
+    renderOrb("orbCanvas");
   }
   audioLevel *= 0.92;
   requestAnimationFrame(animLoop);
@@ -142,22 +130,17 @@ function startNewChat() {
 
 function launchExplore(mode) {
   const prompts = {
-    chat: "Hey Baarish, let's chat! Ask me what's on my mind.",
-    study: "Act as my AI Study Partner. Ask me what topic I'm studying and explain it simply with a quick quiz.",
-    code: "Act as my Coding Assistant. Ask what language or problem I want help with.",
-    image: "Act as an AI Image & Visual Prompt Helper. Ask what image idea I want to describe or create.",
-    research: "Tell me what you want to open or look up—I can open YouTube, Gmail, or any app on your phone.",
-    planner: "Help me make a simple Daily Planner for today. Ask me my top 3 tasks.",
-    reminder: "Ask who I want to call, SMS, or WhatsApp right now."
+    chat: "Hey Baarish! What would you like to talk about today?",
+    study: "Act as my AI Study Partner. Ask me what subject I'm studying and explain it clearly.",
+    code: "Act as my Coding Assistant. Ask what language or coding bug I need help with.",
+    image: "Act as an AI Image & Visual Prompt Helper. Ask what kind of picture or logo idea I want.",
+    research: "I can open YouTube, Gmail, or any app on your phone—just tell me what to open or find!",
+    planner: "Help me build a clean Daily Planner for today. Ask me my top 3 priorities.",
+    reminder: "Ask me who I want to call, SMS, or WhatsApp right now."
   };
   startNewChat();
-  document.getElementById("chatInput").value = prompts[mode] || "";
-  if (mode === "chat" || mode === "research") {
-    addMessage("ai", prompts[mode], false);
-    document.getElementById("chatInput").value = "";
-  } else {
-    sendChat();
-  }
+  if (mode === "chat" || mode === "research") addMessage("ai", prompts[mode], false);
+  else { document.getElementById("chatInput").value = prompts[mode] || ""; sendChat(); }
 }
 
 // ===== CHAT, MARKDOWN & HISTORY =====
@@ -166,65 +149,52 @@ function escapeHtml(s) {
 }
 
 function renderMarkdown(text) {
-  let html = escapeHtml(text);
-  html = html.replace(/```([\s\S]*?)```/g, (_, code) => `<pre><code>${code.trim()}</code></pre>`);
-  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
-  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/\n/g, "<br>");
-  return html;
+  return escapeHtml(text)
+    .replace(/```([\s\S]*?)```/g, (_, code) => `<pre><code>${code.trim()}</code></pre>`)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\n/g, "<br>");
 }
 
-function saveMessageToHistory(role, text) {
+function saveMsg(role, text) {
   if (!activeChatId) activeChatId = "chat_" + Date.now();
   let chat = chats.find(c => c.id === activeChatId);
-  if (!chat) {
-    chat = { id: activeChatId, title: text.slice(0, 42), messages: [], ts: Date.now() };
-    chats.unshift(chat);
-  }
+  if (!chat) { chat = { id: activeChatId, title: text.slice(0, 42), messages: [], ts: Date.now() }; chats.unshift(chat); }
   chat.messages.push({ role, text });
   chat.ts = Date.now();
   chats = chats.slice(0, 30);
   localStorage.setItem("baarish_chats", JSON.stringify(chats));
 }
 
-function addMessage(role, text, save = true, animateType = false) {
+function addMessage(role, text, save = true, typeEffect = false) {
   document.getElementById("heroSection").classList.add("compact");
   const box = document.getElementById("chatMessages");
   const div = document.createElement("div");
   div.className = `msg ${role}`;
-
   if (role === "user") {
     div.textContent = text;
     lastUserPrompt = text;
   } else {
     const contentDiv = document.createElement("div");
     div.appendChild(contentDiv);
-
-    const actions = document.createElement("div");
-    actions.className = "msg-actions";
-    actions.innerHTML = `<button class="msg-act" onclick="speakBubble(this)">🔊 Play</button><button class="msg-act" onclick="copyBubble(this)">📋 Copy</button><button class="msg-act" onclick="regenLast()">↻ Retry</button>`;
-    actions.dataset.raw = text;
-    div.appendChild(actions);
-
-    if (animateType && text.length < 700) {
-      let idx = 0;
-      const timer = setInterval(() => {
-        idx += 5;
-        contentDiv.innerHTML = renderMarkdown(text.slice(0, idx));
+    const act = document.createElement("div");
+    act.className = "msg-actions";
+    act.innerHTML = `<button class="msg-act" onclick="speakBubble(this)">🔊 Play</button><button class="msg-act" onclick="copyBubble(this)">📋 Copy</button><button class="msg-act" onclick="regenLast()">↻ Retry</button>`;
+    act.dataset.raw = text;
+    div.appendChild(act);
+    if (typeEffect && text.length < 700) {
+      let i = 0;
+      const tm = setInterval(() => {
+        i += 6;
+        contentDiv.innerHTML = renderMarkdown(text.slice(0, i));
         scrollChat();
-        if (idx >= text.length) {
-          clearInterval(timer);
-          contentDiv.innerHTML = renderMarkdown(text);
-        }
+        if (i >= text.length) { clearInterval(tm); contentDiv.innerHTML = renderMarkdown(text); }
       }, 16);
-    } else {
-      contentDiv.innerHTML = renderMarkdown(text);
-    }
+    } else contentDiv.innerHTML = renderMarkdown(text);
   }
-
   box.appendChild(div);
   scrollChat();
-  if (save) saveMessageToHistory(role, text);
+  if (save) saveMsg(role, text);
 }
 
 function scrollChat() {
@@ -233,15 +203,14 @@ function scrollChat() {
 }
 
 function sendChat() {
-  const input = document.getElementById("chatInput");
-  const text = input.value.trim();
+  const inp = document.getElementById("chatInput");
+  const text = inp.value.trim();
   if (!text) return;
-  input.value = "";
+  inp.value = "";
   addMessage("user", text, true);
   setTyping(true);
   setState("THINKING");
   if (bridge) bridge.sendChat(text);
-  else setTimeout(() => window.onAiReply("Connect inside the Baarish APK to chat with AI.", false), 400);
 }
 
 function regenLast() {
@@ -251,24 +220,141 @@ function regenLast() {
   if (bridge) bridge.sendChat(lastUserPrompt);
 }
 
-function speakBubble(btn) {
-  const raw = btn.parentElement.dataset.raw || "";
-  if (bridge && raw) bridge.speakText(raw);
-}
-
+function speakBubble(btn) { const r = btn.parentElement.dataset.raw || ""; if (bridge && r) bridge.speakText(r); }
 function copyBubble(btn) {
-  const raw = btn.parentElement.dataset.raw || "";
-  if (bridge) bridge.copyText(raw);
-  else if (navigator.clipboard) navigator.clipboard.writeText(raw);
+  const r = btn.parentElement.dataset.raw || "";
+  if (bridge) bridge.copyText(r); else navigator.clipboard?.writeText(r);
   showToast("Copied to clipboard");
 }
 
 function renderHistoryList() {
   const list = document.getElementById("historyList");
   list.innerHTML = "";
-  if (!chats.length) {
-    list.innerHTML = `<div class="card glass muted">No conversations saved yet.</div>`;
-    return;
-  }
+  if (!chats.length) { list.innerHTML = `<div class="card glass muted">No conversations saved yet.</div>`; return; }
   chats.forEach(c => {
-    const item = document.createElement("div
+    const row = document.createElement("div");
+    row.className = "card glass";
+    row.innerHTML = `<div class="row-between"><strong>${escapeHtml(c.title)}</strong><button class="mini-btn danger">✕</button></div><div class="muted">${c.messages.length} messages</div>`;
+    row.querySelector("strong").onclick = () => loadChat(c.id);
+    row.querySelector("button").onclick = (e) => { e.stopPropagation(); chats = chats.filter(x => x.id !== c.id); localStorage.setItem("baarish_chats", JSON.stringify(chats)); renderHistoryList(); };
+    list.appendChild(row);
+  });
+}
+
+function loadChat(id) {
+  const chat = chats.find(c => c.id === id);
+  if (!chat) return;
+  activeChatId = id;
+  document.getElementById("chatMessages").innerHTML = "";
+  chat.messages.forEach(m => addMessage(m.role, m.text, false, false));
+  switchTab("home");
+}
+
+function clearAllHistory() {
+  chats = []; activeChatId = null;
+  localStorage.removeItem("baarish_chats");
+  document.getElementById("chatMessages").innerHTML = "";
+  document.getElementById("heroSection").classList.remove("compact");
+  nativeCall("clearNativeHistory");
+  renderHistoryList();
+  showToast("History cleared");
+}
+
+// ===== VOICE OVERLAY & SETTINGS =====
+function openVoiceMode() {
+  inVoiceOverlay = true; isMuted = false;
+  document.getElementById("btnVoiceMute").textContent = "🔇 Mute";
+  document.getElementById("voiceOverlay").classList.remove("hidden");
+  document.getElementById("voiceLiveText").textContent = "Speak naturally...";
+  setState("LISTENING");
+  if (bridge) bridge.startVoiceMode();
+}
+
+function closeVoiceMode() {
+  inVoiceOverlay = false;
+  document.getElementById("voiceOverlay").classList.add("hidden");
+  setState("IDLE");
+  if (bridge) bridge.stopVoiceMode();
+}
+
+function toggleVoiceMute() {
+  isMuted = !isMuted;
+  document.getElementById("btnVoiceMute").textContent = isMuted ? "🎙️ Unmute" : "🔇 Mute";
+  if (bridge) bridge.setVoiceMuted(isMuted);
+}
+
+function setState(s) {
+  aiState = s;
+  const lbl = { IDLE: "● Ready", LISTENING: "● Listening...", THINKING: "● Thinking...", SPEAKING: "● Speaking..." }[s] || "● Ready";
+  document.getElementById("homeStatusPill").textContent = lbl;
+  document.getElementById("voiceStateLabel").textContent = lbl.replace("● ", "");
+}
+
+function setTyping(on) { document.getElementById("typingIndicator").classList.toggle("hidden", !on); scrollChat(); }
+function toggleWake() { if (bridge) bridge.toggleWakeService(); setTimeout(syncNativeState, 350); }
+function toggleThemeMode(light) { document.body.classList.toggle("light-theme", light); localStorage.setItem("baarish_theme", light ? "light" : "dark"); }
+function toggleAnimPref(on) { animEnabled = on; document.body.classList.toggle("no-anim", !on); localStorage.setItem("baarish_anim", on ? "1" : "0"); }
+function updateSpeedLabel(v) { document.getElementById("speedVal").textContent = `${v}x`; }
+function saveVoicePrefs() {
+  if (!bridge) return;
+  bridge.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value),
+    document.getElementById("etElKey").value.trim(), document.getElementById("etElVoice").value.trim());
+}
+function saveElevenLabs() { saveVoicePrefs(); showToast("Studio voice settings saved"); }
+function saveUserName() { localStorage.setItem("baarish_user", document.getElementById("etUserName").value.trim()); showToast("Profile saved"); }
+function nativeCall(fn) { if (bridge && typeof bridge[fn] === "function") bridge[fn](); }
+
+function syncNativeState() {
+  if (!bridge) return;
+  try {
+    const st = JSON.parse(bridge.getNativeState());
+    const pill = document.getElementById("homeWakeBadge");
+    pill.classList.toggle("on", !!st.wakeOn);
+    document.getElementById("wakeBadgeText").textContent = st.wakeOn ? "Hey Baarish: ON" : "Hey Baarish: OFF";
+    document.getElementById("toggleWakeWord").checked = !!st.wakeOn;
+    document.getElementById("selLang").value = st.lang || "en-IN";
+    document.getElementById("rangeSpeed").value = st.speed || 1.05;
+    updateSpeedLabel(st.speed || 1.05);
+    document.getElementById("etElKey").value = st.elKey || "";
+    document.getElementById("etElVoice").value = st.elVoice || "";
+    document.getElementById("profProvider").textContent = `${st.provider || "gemini"} (${st.model || ""})`;
+    document.getElementById("profWakeDebug").textContent = st.lastHeard || "Waiting...";
+  } catch (_) {}
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.remove("hidden");
+  clearTimeout(window._tTimer);
+  window._tTimer = setTimeout(() => el.classList.add("hidden"), 2200);
+}
+
+// ===== CALLBACKS FROM ANDROID NATIVE =====
+window.onAiReply = (text, fromVoice) => {
+  setTyping(false);
+  addMessage("ai", text, true, !fromVoice);
+  if (inVoiceOverlay) document.getElementById("voiceLiveText").textContent = text;
+  if (!fromVoice) setState("IDLE");
+};
+window.onVoiceRecognized = (text) => {
+  addMessage("user", text, true);
+  if (inVoiceOverlay) document.getElementById("voiceLiveText").textContent = `"${text}"`;
+};
+window.onAiStateChange = (s) => setState(s);
+window.onAudioRms = (rms) => { audioLevel = Math.min(1, Math.max(0.1, rms)); };
+window.onVoiceClosed = () => { inVoiceOverlay = false; document.getElementById("voiceOverlay").classList.add("hidden"); setState("IDLE"); };
+window.onNativeStateSync = () => syncNativeState();
+window.openVoiceFromWake = () => openVoiceMode();
+
+window.addEventListener("DOMContentLoaded", () => {
+  if (localStorage.getItem("baarish_theme") === "light") {
+    document.body.classList.add("light-theme");
+    document.getElementById("toggleTheme").checked = true;
+  }
+  document.getElementById("toggleAnim").checked = animEnabled;
+  document.body.classList.toggle("no-anim", !animEnabled);
+  document.getElementById("etUserName").value = localStorage.getItem("baarish_user") || "";
+  document.getElementById("chatInput").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); sendChat(); } });
+  animLoop();
+  syncNativeState();
+});
