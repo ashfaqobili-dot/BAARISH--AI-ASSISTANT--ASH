@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BAARISH AI</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar glass">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <div class="brand-title">BAARISH AI</div>
+          <div class="brand-tag">Intelligence Beyond Imagination</div>
+        </div>
+      </div>
+      <button id="homeWakeBadge" class="wake-pill" onclick="toggleWake()">
+        <span class="wake-dot"></span>
+        <span id="wakeBadgeText">Hey Baarish: OFF</span>
+      </button>
+    </header>
+
+    <!-- MAIN CONTENT VIEWS -->
+    <main class="main-area">
+      <!-- VIEW: HOME & CHAT -->
+      <section id="view-home" class="view active">
+        <div id="heroSection" class="hero">
+          <div class="orb-wrap" onclick="openVoiceMode()">
+            <canvas id="orbCanvas" width="240" height="240"></canvas>
+          </div>
+          <h1 class="hero-title">Hello, I'm Baarish.</h1>
+          <p class="hero-sub">Your personal AI companion. What can I do for you?</p>
+          <div id="homeStatusPill" class="status-chip">● Ready</div>
+        </div>
+
+        <div id="chatScroll" class="chat-scroll">
+          <div id="chatMessages" class="chat-messages"></div>
+          <div id="typingIndicator" class="typing hidden">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <div class="composer glass">
+          <button id="btnMic" class="icon-btn mic-glow" onclick="openVoiceMode()" title="Voice Mode">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          </button>
+          <input id="chatInput" type="text" placeholder="Ask Baarish anything..." autocomplete="off" />
+          <button id="btnSend" class="send-btn" onclick="sendChat()" title="Send">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- VIEW: HISTORY -->
+      <section id="view-history" class="view">
+        <div class="section-head">
+          <h2>Conversation History</h2>
+          <button id="btnClearHistory" class="mini-btn danger" onclick="clearAllHistory()">Clear All</button>
+        </div>
+        <div id="historyList" class="list-stack"></div>
+      </section>
+
+      <!-- VIEW: EXPLORE AI -->
+      <section id="view-explore" class="view">
+        <div class="section-head">
+          <h2>Explore AI</h2>
+          <span class="muted">Tap a mode to launch</span>
+        </div>
+        <div class="explore-grid">
+          <div class="explore-card glass" onclick="launchExplore('chat')">
+            <div class="ex-icon c1">💬</div><h3>AI Chat</h3><p>Fast smart conversations & Q&A</p>
+          </div>
+          <div class="explore-card glass" onclick="openVoiceMode()">
+            <div class="ex-icon c2">🎙️</div><h3>Voice Assistant</h3><p>Hands-free live Siri-style talk</p>
+          </div>
+          <div class="explore-card glass" onclick="launchExplore('study')">
+            <div class="ex-icon c3">📚</div><h3>AI Study Partner</h3><p>Simple explanations & quizzes</p>
+          </div>
+          <div class="explore-card glass" onclick="launchExplore('code')">
+            <div class="ex-icon c4">💻</div><h3>Coding Assistant</h3><p>Debug, explain & write code</p>
+          </div>
+          <div class="explore-card glass" onclick="launchExplore('image')">
+            <div class="ex-icon c5">🖼️</div><h3>AI Image Helper</h3><p>Generate prompts & visual ideas</p>
+          </div>
+          <div class="explore-card glass" onclick="launchExplore('research')">
+            <div class="ex-icon c6">🌐</div><h3>Web & App Agent</h3><p>Open YouTube, Gmail & apps</p>
+          </div>
+          <div class="explore-card glass" onclick="launchExplore('planner')">
+            <div class="ex-icon c7">📅</div><h3>Daily Planner</h3><p>Organize today's schedule</p>
+          </div>
+          <div class="explore-card glass" onclick="launchExplore('reminder')">
+            <div class="ex-icon c8">⏰</div><h3>Smart Reminders</h3><p>Quick messages, calls & tasks</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS -->
+      <section id="view-settings" class="view">
+        <div class="section-head"><h2>Personalization & Setup</h2></div>
+        <div class="settings-stack">
+          <div class="card glass">
+            <div class="row-between"><span>Light Theme</span><input id="toggleTheme" type="checkbox" onchange="toggleThemeMode(this.checked)" /></div>
+            <div class="row-between"><span>Orb & Glow Animations</span><input id="toggleAnim" type="checkbox" checked onchange="toggleAnimPref(this.checked)" /></div>
+            <div class="row-between"><span>Background "Hey Baarish"</span><input id="toggleWakeWord" type="checkbox" onchange="toggleWake()" /></div>
+          </div>
+
+          <div class="card glass">
+            <label class="field-lbl">Speech & Recognition Language</label>
+            <select id="selLang" onchange="saveVoicePrefs()">
+              <option value="en-IN">🇮🇳 English (India)</option>
+              <option value="hi-IN">🇮🇳 Hindi (India)</option>
+              <option value="en-US">🇺🇸 English (US)</option>
+              <option value="en-GB">🇬🇧 English (UK)</option>
+            </select>
+            <label class="field-lbl">Voice Speed: <span id="speedVal">1.05x</span></label>
+            <input id="rangeSpeed" type="range" min="0.7" max="1.5" step="0.05" value="1.05" oninput="updateSpeedLabel(this.value)" onchange="saveVoicePrefs()" />
+            <button class="action-btn" onclick="nativeCall('openVoicePicker')">🗣️ Choose Built-In Phone Voice</button>
+          </div>
+
+          <div class="card glass">
+            <div class="card-title">Studio Neural Voice (ElevenLabs)</div>
+            <p class="muted small">To use a warm female or cloned custom voice like your audio clip, paste your ElevenLabs API Key & Voice ID (leave blank for free phone voice).</p>
+            <input id="etElKey" type="password" class="txt-in" placeholder="ElevenLabs API Key (optional)" />
+            <input id="etElVoice" type="text" class="txt-in" placeholder="Voice ID (default: Rachel)" />
+            <button class="action-btn primary" onclick="saveElevenLabs()">✨ Save Studio Voice</button>
+          </div>
+
+          <div class="card glass">
+            <button class="action-btn primary" onclick="nativeCall('openConnect')">🔌 Connect / Switch AI Model</button>
+            <button class="action-btn" onclick="nativeCall('openAccessibility')">🤖 Enable Screen Control (YouTube / Gmail)</button>
+            <button class="action-btn" onclick="nativeCall('openPermissions')">🔧 Fix Lock / Battery / SMS</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: PROFILE -->
+      <section id="view-profile" class="view">
+        <div class="section-head"><h2>Profile & System</h2></div>
+        <div class="card glass profile-hero">
+          <div class="avatar">B</div>
+          <div class="brand-title">BAARISH AI</div>
+          <div class="muted small">Intelligence Beyond Imagination • v2030</div>
+        </div>
+        <div class="card glass">
+          <label class="field-lbl">Your Name</label>
+          <input id="etUserName" type="text" class="txt-in" placeholder="Enter your name" />
+          <button class="action-btn primary" onclick="saveUserName()">Save Profile</button>
+        </div>
+        <div class="card glass">
+          <div class="row-between"><span class="muted">Active AI</span><strong id="profProvider">-</strong></div>
+          <div class="row-between"><span class="muted">Wake-Word Heard</span><strong id="profWakeDebug">-</strong></div>
+        </div>
+        <div class="card glass">
+          <button class="action-btn danger-btn" onclick="clearAllHistory()">🗑️ Wipe Local Chat History</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- BOTTOM NAVIGATION (6 ITEMS) -->
+    <nav class="bottom-nav glass">
+      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-btn" data-tab="new" onclick="startNewChat()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New</span>
+      </button>
+      <button class="nav-btn" data-tab="history" onclick="switchTab('history')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span>History</span>
+      </button>
+      <button class="nav-btn" data-tab="explore" onclick="switchTab('explore')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>Explore</span>
+      </button>
+      <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.65 0-1.25.4-1.51 1Z"/></svg>
+        <span>Settings</span>
+      </button>
+      <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Profile</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- FULL-SCREEN VOICE MODE OVERLAY -->
+  <div id="voiceOverlay" class="voice-overlay hidden">
+    <div id="voiceStateLabel" class="voice-badge">Listening...</div>
+    <canvas id="voiceOrbCanvas" width="300" height="300"></canvas>
+    <canvas id="waveCanvas" width="320" height="64"></canvas>
+    <div id="voiceLiveText" class="voice-live-text">Speak naturally...</div>
+    <div class="voice-controls">
+      <button id="btnVoiceMute" class="v-ctrl glass" onclick="toggleVoiceMute()">🔇 Mute</button>
+      <button class="v-ctrl v-end" onclick="closeVoiceMode()">✕ End</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
