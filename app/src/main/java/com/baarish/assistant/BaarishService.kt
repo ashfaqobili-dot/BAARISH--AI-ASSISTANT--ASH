@@ -97,7 +97,7 @@ class BaarishService : Service() {
             ACTION_PAUSE -> { endOverlay(); stopVosk(); return START_STICKY }
             ACTION_RESUME -> { waking = false; if (!inOverlay) startVosk(); return START_STICKY }
             else -> {
-                val n = mkNotif("Starting 'Hey Rain / Hey Baarish'...")
+                val n = mkNotif("Starting 'Rain / Hey Rain / Hey Baarish'...")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
                 isRunning = true; waking = false; initVosk(); return START_STICKY
             }
@@ -127,7 +127,7 @@ class BaarishService : Service() {
         val m = model ?: return
         if (voskSvc != null || inOverlay) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Hey Rain' or 'Hey Baarish'") }
+        try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain' or 'Hey Baarish'") }
         catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
     }
 
@@ -147,7 +147,7 @@ class BaarishService : Service() {
             "hey irish", "irish", "by rich", "buy rich", "my rich", "hey rich", "hi rich", "hey parish", "parish",
             "hey perish", "perish", "hey varish", "relish", "radish", "hey bash", "a barish", "hi barish", "hey boris",
             "hey barry", "hey harish", "hey paresh", "hey polish", "hey british", "hey body", "hey buddies")
-        if (wakes.any { txt.contains(it) }) triggerWake()
+        if (wakes.any { txt.contains(it) } || txt.split(Regex("\\s+")).any { it in listOf("rain", "reign", "rane") }) triggerWake()
     }
 
     private fun triggerWake() {
