@@ -1,17 +1,14 @@
 package com.baarish.assistant
 
 import android.Manifest
-import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
-import android.animation.ValueAnimator
 import android.app.AlertDialog
 import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,46 +19,34 @@ import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
-import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import java.util.Locale
+import org.json.JSONObject
 
-class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
+class MainActivity : AppCompatActivity() {
 
-    private lateinit var tvStatus: TextView
-    private lateinit var tvHint: TextView
-    private lateinit var scrollView: ScrollView
-    private lateinit var chatContainer: LinearLayout
-    private lateinit var etChat: EditText
-    private lateinit var btnSend: Button
-    private lateinit var orbOuter: View
-    private lateinit var orbInner: TextView
-    private lateinit var btnSettings: Button
-    private lateinit var btnToggleService: Button
+    private lateinit var webView: WebView
     private lateinit var geminiHelper: GeminiHelper
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private lateinit var voiceEngine: VoiceEngine
     private var speechRecognizer: SpeechRecognizer? = null
-    private var orbAnimator: ObjectAnimator? = null
+
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE) }
+
+    private var pageLoaded = false
+    private var pendingWakeUp = false
     private var inConversation = false
     private var wokenByVoice = false
+    private var isMuted = false
     private var silenceCount = 0
-    private val prefs by lazy { getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE) }
+    private var lastRmsTime = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,51 +58,57 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         setContentView(R.layout.activity_main)
 
-        tvStatus = findViewById(R.id.tvStatus)
-        tvHint = findViewById(R.id.tvHint)
-        scrollView = findViewById(R.id.scrollView)
-        chatContainer = findViewById(R.id.chatContainer)
-        etChat = findViewById(R.id.etChat)
-        btnSend = findViewById(R.id.btnSend)
-        orbOuter = findViewById(R.id.orbOuter)
-        orbInner = findViewById(R.id.orbInner)
-        btnSettings = findViewById(R.id.btnSettings)
-        btnToggleService = findViewById(R.id.btnToggleService)
         geminiHelper = GeminiHelper(this)
-        tts = TextToSpeech(this, this)
-
-        btnSend.setOnClickListener { sendTypedMessage() }
-        orbInner.setOnClickListener { if (inConversation) endConversation("Stopped.") else startConversation(false) }
-        btnSettings.setOnClickListener { showSettingsDialog() }
-        btnToggleService.setOnClickListener { toggleBackgroundService() }
-
-        animateOrb("IDLE")
+        voiceEngine = VoiceEngine(this)
+        webView = findViewById(R.id.webView)
+        setupWebView()
         requestBasicPermissions()
 
-        if (getActiveKey().isEmpty()) {
-            addBubble("Welcome! Let's connect an AI model first.", false)
-            startActivity(Intent(this, ConnectActivity::class.java))
-        } else {
-            addBubble("Hey! Ask me to open YouTube, check Gmail, read your screen, call, or chat!", false)
-        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (inConversation) endConversation("Stopped.")
+                else finish()
+            }
+        })
 
-        if (intent.getBooleanExtra("WAKE_UP", false)) startConversation(true)
+        if (intent.getBooleanExtra("WAKE_UP", false)) pendingWakeUp = true
+        if (getActiveKey().isEmpty() && !pendingWakeUp) {
+            startActivity(Intent(this, ConnectActivity::class.java))
+        }
+    }
+
+    private fun setupWebView() {
+        webView.setBackgroundColor(Color.parseColor("#030612"))
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = true
+        }
+        webView.addJavascriptInterface(BaarishBridge(), "BaarishBridge")
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                pageLoaded = true
+                callJs("window.onNativeStateSync && window.onNativeStateSync()")
+                if (pendingWakeUp) {
+                    pendingWakeUp = false
+                    startConversation(true)
+                }
+            }
+        }
+        webView.loadUrl("file:///android_asset/index.html")
     }
 
     override fun onResume() {
         super.onResume()
-        updateServiceButton()
-        if (!inConversation) {
-            val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
-            val msg = if (getActiveKey().isEmpty()) "● Not Connected (Tap ⚙️)" else "● Ready ($prov)"
-            updateStatus(msg, if (getActiveKey().isEmpty()) "#F59E0B" else "#60A5FA")
-        }
+        if (pageLoaded) callJs("window.onNativeStateSync && window.onNativeStateSync()")
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("WAKE_UP", false)) startConversation(true)
+        if (intent.getBooleanExtra("WAKE_UP", false)) {
+            if (pageLoaded) startConversation(true) else pendingWakeUp = true
+        }
     }
 
     private fun getActiveKey(): String {
@@ -125,105 +116,69 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return prefs.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (prefs.getString("gemini_key", "") ?: "")
     }
 
-    override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) return
-        val res = tts?.setLanguage(Locale("en", "IN"))
-        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
-        applySavedVoice()
-        tts?.setSpeechRate(1.1f)
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) {
-                mainHandler.post {
-                    if (inConversation && utteranceId?.startsWith("CONTINUE_") == true) startListeningForUser()
-                    else if (utteranceId?.startsWith("GOODBYE_") == true) finishWakeSession()
-                }
-            }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                mainHandler.post { if (inConversation && utteranceId?.startsWith("CONTINUE_") == true) startListeningForUser() }
-            }
-        })
-        ttsReady = true
-    }
-
-    private fun applySavedVoice() {
-        val savedName = prefs.getString("tts_voice_name", null) ?: return
-        val match = tts?.voices?.firstOrNull { it.name == savedName }
-        if (match != null) tts?.voice = match
-    }
-
-    private fun sendTypedMessage() {
-        val text = etChat.text.toString().trim()
-        if (text.isEmpty()) return
-        val apiKey = getActiveKey()
-        if (apiKey.isEmpty()) { startActivity(Intent(this, ConnectActivity::class.java)); return }
-
-        etChat.setText("")
-        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(etChat.windowToken, 0)
-        addBubble(text, true)
-        updateStatus("● Thinking", "#C084FC")
-        animateOrb("THINKING")
-        Thread {
-            val reply = geminiHelper.sendMessage(apiKey, text).replace("*", "").replace("#", "")
-            mainHandler.post {
-                addBubble(reply, false)
-                if (!inConversation) {
-                    val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
-                    updateStatus("● Ready ($prov)", "#60A5FA")
-                    animateOrb("IDLE")
-                }
-            }
-        }.start()
+    private fun callJs(script: String) {
+        mainHandler.post { if (pageLoaded) webView.evaluateJavascript(script, null) }
     }
 
     private fun startConversation(fromWakeWord: Boolean) {
-        if (getActiveKey().isEmpty()) { startActivity(Intent(this, ConnectActivity::class.java)); return }
+        if (getActiveKey().isEmpty()) {
+            startActivity(Intent(this, ConnectActivity::class.java))
+            return
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestBasicPermissions(); return
         }
         getSystemService(NotificationManager::class.java).cancel(102)
         if (BaarishService.isRunning) startService(Intent(this, BaarishService::class.java).apply { action = BaarishService.ACTION_PAUSE })
+
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        inConversation = true; wokenByVoice = fromWakeWord; silenceCount = 0
+        inConversation = true; wokenByVoice = fromWakeWord; isMuted = false; silenceCount = 0
+
+        if (fromWakeWord) {
+            callJs("document.getElementById('voiceOverlay').classList.remove('hidden'); inVoiceOverlay = true; setState('LISTENING');")
+        }
         mainHandler.postDelayed({ if (inConversation) speakAndContinue("Yes?") }, 120)
     }
 
     private fun speakAndContinue(text: String) {
         val clean = text.replace("*", "").replace("#", "")
-        addBubble(clean, false)
-        updateStatus("● Speaking", "#34D399")
-        tvHint.text = "Tap orb to stop"
-        animateOrb("SPEAKING")
-        applySavedVoice()
-        if (ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "CONTINUE_${System.currentTimeMillis()}")
-        else startListeningForUser()
+        callJs("window.onAiStateChange('SPEAKING'); window.onAiReply(${JSONObject.quote(clean)}, true);")
+        voiceEngine.speak(clean) {
+            if (inConversation && !isMuted) startListeningForUser()
+        }
     }
 
     private fun startListeningForUser() {
-        if (!inConversation) return
-        updateStatus("● Listening", "#22D3EE")
-        tvHint.text = "Listening... speak naturally"
-        animateOrb("LISTENING")
+        if (!inConversation || isMuted) return
+        callJs("window.onAiStateChange('LISTENING')")
         destroyRecognizer()
         mainHandler.postDelayed({
-            if (!inConversation) return@postDelayed
+            if (!inConversation || isMuted) return@postDelayed
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                 setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {}
                     override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() { updateStatus("● Thinking", "#C084FC"); animateOrb("THINKING") }
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                    override fun onRmsChanged(rmsdB: Float) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastRmsTime > 70) {
+                            lastRmsTime = now
+                            val norm = ((rmsdB + 2f) / 12f).coerceIn(0.1f, 1.0f)
+                            callJs("window.onAudioRms($norm)")
+                        }
+                    }
+                    override fun onEndOfSpeech() { callJs("window.onAiStateChange('THINKING')") }
                     override fun onError(error: Int) {
-                        if (!inConversation) return
+                        if (!inConversation || isMuted) return
                         when (error) {
                             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                                 silenceCount++
                                 if (silenceCount >= 2) endConversation("Going back to sleep.") else speakAndContinue("Say that again?")
                             }
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> startListeningForUser()
-                            else -> endConversation("Mic paused. Tap orb when ready.")
+                            else -> endConversation("Mic paused.")
                         }
                     }
                     override fun onResults(results: Bundle?) {
@@ -233,25 +188,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             silenceCount++; if (silenceCount >= 2) endConversation("Going back to sleep.") else startListeningForUser(); return
                         }
                         silenceCount = 0
-                        addBubble(userText, true)
+                        callJs("window.onVoiceRecognized(${JSONObject.quote(userText)})")
                         val lower = userText.lowercase()
                         if (lower in listOf("bye", "goodbye", "stop", "exit") || lower.contains("bye baarish") || lower.contains("that's all")) {
                             endConversation("Okay, call me anytime!"); return
                         }
-                        updateStatus("● Thinking", "#C084FC"); animateOrb("THINKING")
+                        callJs("window.onAiStateChange('THINKING')")
                         val apiKey = getActiveKey()
                         Thread {
                             val reply = geminiHelper.sendMessage(apiKey, userText)
                             mainHandler.post { if (inConversation) speakAndContinue(reply) }
                         }.start()
                     }
-                    override fun onPartialResults(partialResults: Bundle?) {}
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
                 })
             }
+            val lang = prefs.getString("speech_lang", "en-IN") ?: "en-IN"
             val recIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
@@ -260,13 +214,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }, 80)
     }
 
-    private fun endConversation(goodbyeMessage: String) {
-        inConversation = false; destroyRecognizer()
-        addBubble(goodbyeMessage, false); updateStatus("● Ready", "#60A5FA")
-        tvHint.text = "Tap orb to talk or type above"; animateOrb("IDLE")
-        applySavedVoice()
-        if (ttsReady) tts?.speak(goodbyeMessage, TextToSpeech.QUEUE_FLUSH, null, "GOODBYE_${System.currentTimeMillis()}")
-        else finishWakeSession()
+    private fun endConversation(byeMsg: String) {
+        inConversation = false
+        destroyRecognizer()
+        callJs("window.onAiReply(${JSONObject.quote(byeMsg)}, true); window.onVoiceClosed();")
+        voiceEngine.speak(byeMsg) { finishWakeSession() }
     }
 
     private fun finishWakeSession() {
@@ -277,39 +229,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (wokenByVoice) { wokenByVoice = false; moveTaskToBack(true) }
     }
 
-    private fun showSettingsDialog() {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 12) }
-        val btnConnect = Button(this).apply { text = "🔌 Connect / Switch AI Model"; isAllCaps = false }
-        val btnVoice = Button(this).apply { text = "🗣️ Choose Baarish's Voice"; isAllCaps = false }
-        val btnScreen = Button(this).apply { text = "🤖 Enable Screen Control (YouTube/Mail)"; isAllCaps = false }
-        val btnFix = Button(this).apply { text = "🔧 Fix Lock / Battery / SMS"; isAllCaps = false }
-        box.addView(btnConnect); box.addView(btnVoice); box.addView(btnScreen); box.addView(btnFix)
-
-        val dlg = AlertDialog.Builder(this).setTitle("Baarish Settings").setView(box)
-            .setNegativeButton("Clear Chat") { _, _ -> chatContainer.removeAllViews(); geminiHelper.clearHistory() }
-            .setPositiveButton("Close", null).create()
-
-        btnConnect.setOnClickListener { dlg.dismiss(); startActivity(Intent(this, ConnectActivity::class.java)) }
-        btnVoice.setOnClickListener { dlg.dismiss(); showVoicePickerDialog() }
-        btnScreen.setOnClickListener { dlg.dismiss(); openAccessibilitySetup() }
-        btnFix.setOnClickListener { dlg.dismiss(); runPermissionWizard() }
-        dlg.show()
-    }
-
-    private fun openAccessibilitySetup() {
-        AlertDialog.Builder(this).setTitle("Enable Screen Control")
-            .setMessage("In the next screen, tap 'Baarish Screen Control' and turn it ON.\n\nIf Android 16 says 'Restricted setting': go to ⚙️ -> Fix Lock / Battery / SMS -> Open App Info -> 3 dots (top right) -> Allow restricted settings first!")
-            .setPositiveButton("Open Accessibility") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            .setNegativeButton("Cancel", null).show()
+    private fun toggleBackgroundService() {
+        if (BaarishService.isRunning) {
+            prefs.edit().putBoolean("service_enabled", false).apply()
+            startService(Intent(this, BaarishService::class.java).apply { action = BaarishService.ACTION_STOP })
+        } else {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestBasicPermissions(); return
+            }
+            prefs.edit().putBoolean("service_enabled", true).apply()
+            ContextCompat.startForegroundService(this, Intent(this, BaarishService::class.java).apply { action = BaarishService.ACTION_START })
+        }
+        mainHandler.postDelayed({ callJs("window.onNativeStateSync && window.onNativeStateSync()") }, 350)
     }
 
     private fun showVoicePickerDialog() {
-        val voices = tts?.voices?.filter { it.locale.language == "en" || it.locale.language == "hi" }
-            ?.sortedWith(compareBy({ it.locale.country != "IN" }, { it.locale.language }, { it.isNetworkConnectionRequired }, { it.name }))
-            ?: emptyList()
-        if (voices.isEmpty()) { Toast.makeText(this, "No extra voices found yet.", Toast.LENGTH_SHORT).show(); return }
+        val voices = voiceEngine.getAvailableVoices()
+        if (voices.isEmpty()) { Toast.makeText(this, "No extra voices found.", Toast.LENGTH_SHORT).show(); return }
         val savedName = prefs.getString("tts_voice_name", "")
-        var selectedIdx = voices.indexOfFirst { it.name == savedName }.coerceAtLeast(0)
+        var idx = voices.indexOfFirst { it.name == savedName }.coerceAtLeast(0)
         val labels = voices.mapIndexed { i, v ->
             val tag = when {
                 v.locale.language == "hi" -> "🇮🇳 Hindi"
@@ -321,60 +259,98 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }.toTypedArray()
 
         AlertDialog.Builder(this).setTitle("Tap a Voice to Preview")
-            .setSingleChoiceItems(labels, selectedIdx) { _, which ->
-                selectedIdx = which; tts?.voice = voices[which]
-                tts?.speak("Hello! I am Baarish, your personal assistant.", TextToSpeech.QUEUE_FLUSH, null, "PREVIEW")
+            .setSingleChoiceItems(labels, idx) { _, which ->
+                idx = which; voiceEngine.previewAndroidVoice(voices[which])
             }
             .setPositiveButton("Use This Voice") { _, _ ->
-                val chosen: Voice = voices[selectedIdx]
-                prefs.edit().putString("tts_voice_name", chosen.name).apply()
-                tts?.voice = chosen; Toast.makeText(this, "Voice saved!", Toast.LENGTH_SHORT).show()
+                prefs.edit().putString("tts_voice_name", voices[idx].name).apply()
+                voiceEngine.applyAndroidSettings()
+                Toast.makeText(this, "Voice saved!", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Cancel") { _, _ -> applySavedVoice() }.show()
+            .setNegativeButton("Cancel") { _, _ -> voiceEngine.applyAndroidSettings() }.show()
     }
 
-    private fun animateOrb(state: String) {
-        mainHandler.post {
-            orbAnimator?.cancel()
-            val glow: Int; val core: IntArray; val scale: Float; val dur: Long
-            when (state) {
-                "LISTENING" -> { glow = Color.parseColor("#3800E5FF"); core = intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#2563EB")); scale = 1.22f; dur = 600L; orbInner.text = "🎙️" }
-                "THINKING" -> { glow = Color.parseColor("#38A855F7"); core = intArrayOf(Color.parseColor("#A855F7"), Color.parseColor("#4F46E5")); scale = 1.14f; dur = 420L; orbInner.text = "✨" }
-                "SPEAKING" -> { glow = Color.parseColor("#3810B981"); core = intArrayOf(Color.parseColor("#10B981"), Color.parseColor("#0284C7")); scale = 1.16f; dur = 520L; orbInner.text = "🔊" }
-                else -> { glow = Color.parseColor("#223B82F6"); core = intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#1E1B4B")); scale = 1.06f; dur = 1600L; orbInner.text = "🎙️" }
-            }
-            orbOuter.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(glow) }
-            orbInner.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, core).apply { shape = GradientDrawable.OVAL }
-            orbAnimator = ObjectAnimator.ofPropertyValuesHolder(orbOuter, PropertyValuesHolder.ofFloat("scaleX", 1f, scale), PropertyValuesHolder.ofFloat("scaleY", 1f, scale)).apply {
-                duration = dur; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
-            }
+    private fun openAccessibilitySetup() {
+        AlertDialog.Builder(this).setTitle("Enable Screen Control")
+            .setMessage("Tap 'Baarish Screen Control' and turn it ON.\n\nIf Android 16 says 'Restricted setting': open Fix Lock/Battery/SMS -> Open App Info -> 3 dots (top right) -> Allow restricted settings first!")
+            .setPositiveButton("Open Accessibility") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun runPermissionWizard() {
+        requestBasicPermissions()
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply { data = Uri.parse("package:$packageName") }); return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Turn ON 'Allow display over other apps' for Baarish", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply { data = Uri.parse("package:$packageName") }); return
+        }
+        AlertDialog.Builder(this).setTitle("Final Android 16 Setup")
+            .setMessage("Battery & Overlay are ON!\n\nTo allow SMS & Screen Control:\nTap 'Open App Info' -> 3 dots (top-right) -> 'Allow restricted settings'.")
+            .setPositiveButton("Open App Info") { _, _ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply { data = Uri.parse("package:$packageName") }) }
+            .setNegativeButton("Done", null).show()
+    }
+
+    private fun requestBasicPermissions() {
+        val needed = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        val missing = needed.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), 100)
+    }
+
+    private fun destroyRecognizer() { try { speechRecognizer?.destroy() } catch (_: Exception) {} finally { speechRecognizer = null } }
+
+    override fun onDestroy() { destroyRecognizer(); voiceEngine.shutdown(); super.onDestroy() }
+
+    inner class BaarishBridge {
+        @JavascriptInterface
+        fun sendChat(text: String) {
+            val key = getActiveKey()
+            if (key.isEmpty()) { mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }; return }
+            Thread {
+                val reply = geminiHelper.sendMessage(key, text)
+                callJs("window.onAiReply(${JSONObject.quote(reply)}, false)")
+            }.start()
+        }
+        @JavascriptInterface fun startVoiceMode() = mainHandler.post { startConversation(false) }
+        @JavascriptInterface fun stopVoiceMode() = mainHandler.post {
+            inConversation = false; destroyRecognizer(); voiceEngine.stop()
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (prefs.getBoolean("service_enabled", false)) ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, BaarishService::class.java).apply { action = BaarishService.ACTION_RESUME })
+        }
+        @JavascriptInterface fun setVoiceMuted(muted: Boolean) = mainHandler.post {
+            isMuted = muted
+            if (muted) { destroyRecognizer(); voiceEngine.stop(); callJs("window.onAiStateChange('IDLE')") }
+            else if (inConversation) startListeningForUser()
+        }
+        @JavascriptInterface fun speakText(text: String) = mainHandler.post { voiceEngine.speak(text) }
+        @JavascriptInterface fun copyText(text: String) = mainHandler.post {
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Baarish", text))
+        }
+        @JavascriptInterface fun toggleWakeService() = mainHandler.post { toggleBackgroundService() }
+        @JavascriptInterface fun openConnect() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
+        @JavascriptInterface fun openVoicePicker() = mainHandler.post { showVoicePickerDialog() }
+        @JavascriptInterface fun openAccessibility() = mainHandler.post { openAccessibilitySetup() }
+        @JavascriptInterface fun openPermissions() = mainHandler.post { runPermissionWizard() }
+        @JavascriptInterface fun clearNativeHistory() = geminiHelper.clearHistory()
+        @JavascriptInterface fun saveVoiceSettings(lang: String, speed: Float, elKey: String, elVoice: String) {
+            prefs.edit().putString("speech_lang", lang).putFloat("tts_speed", speed)
+                .putString("elevenlabs_key", elKey).putString("elevenlabs_voice_id", elVoice).apply()
+            mainHandler.post { voiceEngine.applyAndroidSettings() }
+        }
+        @JavascriptInterface fun getNativeState(): String {
+            return JSONObject()
+                .put("wakeOn", BaarishService.isRunning)
+                .put("lang", prefs.getString("speech_lang", "en-IN"))
+                .put("speed", prefs.getFloat("tts_speed", 1.05f).toDouble())
+                .put("elKey", prefs.getString("elevenlabs_key", ""))
+                .put("elVoice", prefs.getString("elevenlabs_voice_id", ""))
+                .put("provider", prefs.getString("active_provider", "gemini"))
+                .put("model", prefs.getString("active_model", "gemini-3.5-flash-lite"))
+                .put("lastHeard", BaarishService.lastHeardDebug)
+                .toString()
         }
     }
-
-    private fun addBubble(text: String, isUser: Boolean) {
-        mainHandler.post {
-            val row = LinearLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 8, 0, 8) }
-                gravity = if (isUser) Gravity.END else Gravity.START
-            }
-            val bubble = TextView(this).apply {
-                this.text = text; textSize = 15f
-                setTextColor(Color.parseColor(if (isUser) "#FFFFFF" else "#E2E8F0"))
-                setPadding(36, 22, 36, 22); maxWidth = (resources.displayMetrics.widthPixels * 0.78).toInt()
-                background = GradientDrawable().apply { cornerRadius = 36f; setColor(Color.parseColor(if (isUser) "#2563EB" else "#131B2E")) }
-            }
-            row.addView(bubble); chatContainer.addView(row)
-            scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
-        }
-    }
-
-    private fun toggleBackgroundService() {
-        if (BaarishService.isRunning) {
-            prefs.edit().putBoolean("service_enabled", false).apply()
-            startService(Intent(this, BaarishService::class.java).apply { action = BaarishService.ACTION_STOP })
-            updateStatus("● Ready", "#60A5FA")
-        } else {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestBasicPermissions(); return }
-            prefs.edit().putBoolean("service_enabled", true).apply()
-            ContextCompat.startForegroundService(this, Intent(this, BaarishService::class.java).apply { action = BaarishService.ACTION_START })
-            update
+}
