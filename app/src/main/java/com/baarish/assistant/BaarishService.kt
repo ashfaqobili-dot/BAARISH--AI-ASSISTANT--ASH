@@ -56,6 +56,8 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
         private const val CH_BG = "baarish_bg_channel"
         private const val CH_WAKE = "baarish_wake_channel"
         @Volatile var isRunning = false
+        private val voiceId = "5CkWXKDf4Sec5ut0"
+        
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
