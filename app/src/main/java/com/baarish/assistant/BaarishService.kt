@@ -28,8 +28,6 @@ import android.provider.Settings
 import android.speech.RecognitionListener as AndroidSpeechListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.WindowManager
@@ -44,9 +42,8 @@ import org.vosk.android.RecognitionListener as VoskListener
 import org.vosk.android.SpeechService
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Locale
 
-class BaarishService : Service(), TextToSpeech.OnInitListener {
+class BaarishService : Service() {
 
     companion object {
         const val ACTION_START = "com.baarish.assistant.START"
@@ -56,16 +53,14 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
         private const val CH_BG = "baarish_bg_channel"
         private const val CH_WAKE = "baarish_wake_channel"
         @Volatile var isRunning = false
-        private val voiceId = "5CkWXKDf4Sec5ut0"
-        
+        @Volatile var lastHeardDebug = "Waiting..."
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var model: Model? = null
     private var speechService: SpeechService? = null
     private lateinit var geminiHelper: GeminiHelper
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private lateinit var voiceEngine: VoiceEngine
     private var androidRecognizer: SpeechRecognizer? = null
     private var windowManager: WindowManager? = null
     private var popupRoot: LinearLayout? = null
@@ -76,14 +71,18 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var isWakingUp = false
     private var inOverlayConversation = false
     private var silenceCount = 0
+    private var lastNotifUpdate = 0L
 
     private val voskListener = object : VoskListener {
-        override fun onPartialResult(hypothesis: String?) = checkWakePhrase(hypothesis, "partial")
-        override fun onResult(hypothesis: String?) = checkWakePhrase(hypothesis, "text")
-        override fun onFinalResult(hypothesis: String?) = checkWakePhrase(hypothesis, "text")
+        override fun onPartialResult(hypothesis: String?) = checkWakePhrase(hypothesis, "partial", false)
+        override fun onResult(hypothesis: String?) = checkWakePhrase(hypothesis, "text", true)
+        override fun onFinalResult(hypothesis: String?) = checkWakePhrase(hypothesis, "text", true)
         override fun onError(exception: Exception?) {
             stopWakeListening()
-            if (isRunning && !isWakingUp && !inOverlayConversation) mainHandler.postDelayed({ startWakeListening() }, 1000)
+            updateBgNotification("Mic retrying... (${exception?.message ?: "busy"})")
+            if (isRunning && !isWakingUp && !inOverlayConversation) {
+                mainHandler.postDelayed({ startWakeListening() }, 1200)
+            }
         }
         override fun onTimeout() {}
     }
@@ -92,36 +91,8 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
         super.onCreate()
         createNotificationChannels()
         geminiHelper = GeminiHelper(this)
-        tts = TextToSpeech(this, this)
+        voiceEngine = VoiceEngine(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    }
-
-    override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) return
-        val res = tts?.setLanguage(Locale("en", "IN"))
-        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
-        applySavedVoice()
-        tts?.setSpeechRate(1.1f)
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) {
-                mainHandler.post {
-                    if (inOverlayConversation && utteranceId?.startsWith("BG_CONT_") == true) startBackgroundListening()
-                    else if (utteranceId?.startsWith("BG_BYE_") == true) finishOverlayConversation()
-                }
-            }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                mainHandler.post { if (inOverlayConversation && utteranceId?.startsWith("BG_CONT_") == true) startBackgroundListening() }
-            }
-        })
-        ttsReady = true
-    }
-
-    private fun applySavedVoice() {
-        val name = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("tts_voice_name", null) ?: return
-        val match = tts?.voices?.firstOrNull { it.name == name }
-        if (match != null) tts?.voice = match
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -131,9 +102,13 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
                 stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
             }
             ACTION_PAUSE -> { endOverlayConversationNow(); stopWakeListening(); return START_STICKY }
-            ACTION_RESUME -> { isWakingUp = false; if (!inOverlayConversation) startWakeListening(); return START_STICKY }
+            ACTION_RESUME -> {
+                isWakingUp = false
+                if (!inOverlayConversation) startWakeListening()
+                return START_STICKY
+            }
             else -> {
-                val notif = buildForegroundNotification("Listening for 'Hey Baarish'...")
+                val notif = buildForegroundNotification("Starting 'Hey Baarish'...")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
                 else startForeground(101, notif)
                 isRunning = true; isWakingUp = false; initModelAndListen(); return START_STICKY
@@ -142,8 +117,12 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun initModelAndListen() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            updateBgNotification("❌ Mic permission missing!")
+            return
+        }
         if (model != null) { startWakeListening(); return }
+        updateBgNotification("Loading offline voice model...")
         Thread {
             try {
                 val dir = File(filesDir, "vosk-model")
@@ -151,7 +130,9 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
                 if (!flag.exists()) { dir.deleteRecursively(); copyAssetFolder("model", dir); flag.createNewFile() }
                 model = Model(dir.absolutePath)
                 startWakeListening()
-            } catch (e: Exception) { e.printStackTrace() }
+            } catch (e: Exception) {
+                updateBgNotification("❌ Model error: ${e.message}")
+            }
         }.start()
     }
 
@@ -171,8 +152,12 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
         val m = model ?: return
         if (speechService != null || inOverlayConversation) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        try { speechService = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(voskListener) } }
-        catch (e: Exception) { e.printStackTrace() }
+        try {
+            speechService = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(voskListener) }
+            updateBgNotification("✅ Active: Say 'Hey Baarish'")
+        } catch (e: Exception) {
+            updateBgNotification("❌ Mic busy: ${e.message}")
+        }
     }
 
     @Synchronized
@@ -180,11 +165,24 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
         try { speechService?.stop(); speechService?.shutdown() } catch (_: Exception) {} finally { speechService = null }
     }
 
-    private fun checkWakePhrase(jsonStr: String?, key: String) {
+    private fun checkWakePhrase(jsonStr: String?, key: String, isFinal: Boolean) {
         if (jsonStr.isNullOrEmpty() || isWakingUp || inOverlayConversation) return
-        val text = try { JSONObject(jsonStr).optString(key, "").lowercase() } catch (_: Exception) { "" }
+        val text = try { JSONObject(jsonStr).optString(key, "").trim().lowercase() } catch (_: Exception) { "" }
         if (text.isEmpty()) return
-        val wakes = listOf("hey baarish", "hey barish", "hey parish", "hey varish", "hi baarish", "hi barish", "a barish", "hey bareesh", "hey boris", "baarish", "barish")
+
+        lastHeardDebug = text
+        val now = System.currentTimeMillis()
+        if (isFinal || now - lastNotifUpdate > 1600) {
+            lastNotifUpdate = now
+            updateBgNotification("✅ Active (Heard: \"$text\")")
+        }
+
+        val wakes = listOf(
+            "hey baarish", "hey barish", "hey parish", "hey varish", "hi baarish", "hi barish",
+            "a barish", "hey bareesh", "hey boris", "hey barry", "hey harish", "hey paresh",
+            "hey naresh", "hey polish", "hey british", "hey body", "hey buddies", "hey boys",
+            "baarish", "barish", "bareesh"
+        )
         if (wakes.any { text.contains(it) }) triggerWakeUp()
     }
 
@@ -205,7 +203,7 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
         }
         val pi = PendingIntent.getActivity(this, 0, wakeIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notif = NotificationCompat.Builder(this, CH_WAKE).setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Baarish is listening").setContentText("Tap if screen did not open")
+            .setContentTitle("Baarish is listening").setContentText("Tap to open Baarish")
             .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL)
             .setFullScreenIntent(pi, true).setAutoCancel(true).build()
         getSystemService(NotificationManager::class.java).notify(102, notif)
@@ -213,18 +211,22 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startOverlayConversation() {
-        val key = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("gemini_key", "") ?: ""
+        val prefs = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+        val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
+        val key = prefs.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (prefs.getString("gemini_key", "") ?: "")
         inOverlayConversation = true; silenceCount = 0; showSiriPopup()
-        if (key.isEmpty()) { speakInBackground("Please open Baarish and save your Gemini API key in settings.", true); return }
-        mainHandler.postDelayed({ if (inOverlayConversation) speakInBackground("Yes?", false) }, 120)
+        if (key.isEmpty()) { speakInBackground("Please open Baarish and connect your AI model in settings.", true); return }
+        mainHandler.postDelayed({ if (inOverlayConversation) speakInBackground("Yes?", false) }, 100)
     }
 
     private fun speakInBackground(text: String, stopAfter: Boolean) {
         val clean = text.replace("*", "").replace("#", "")
         updatePopupVisual("SPEAKING", clean)
-        applySavedVoice()
-        if (ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "${if (stopAfter) "BG_BYE_" else "BG_CONT_"}${System.currentTimeMillis()}")
-        else if (stopAfter) finishOverlayConversation() else startBackgroundListening()
+        voiceEngine.speak(clean) {
+            if (!inOverlayConversation && stopAfter) finishOverlayConversation()
+            else if (stopAfter) finishOverlayConversation()
+            else if (inOverlayConversation) startBackgroundListening()
+        }
     }
 
     private fun startBackgroundListening() {
@@ -277,9 +279,10 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
                     override fun onEvent(eventType: Int, params: Bundle?) {}
                 })
             }
+            val lang = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("speech_lang", "en-IN") ?: "en-IN"
             val recIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
@@ -294,7 +297,7 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun endOverlayConversationNow() {
-        inOverlayConversation = false; destroyAndroidRecognizer(); hideSiriPopup()
+        inOverlayConversation = false; voiceEngine.stop(); destroyAndroidRecognizer(); hideSiriPopup()
     }
 
     private fun showSiriPopup() {
@@ -311,95 +314,17 @@ class BaarishService : Service(), TextToSpeech.OnInitListener {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((16 * d).toInt(), (14 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
-            elevation = 20f
-            background = GradientDrawable().apply {
-                cornerRadius = 24f * d
-                setColor(Color.parseColor("#F20B1020"))
-                setStroke(3, Color.parseColor("#6638BDF8"))
+            elevation = 24f
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#F5070B18"), Color.parseColor("#F5111834"))).apply {
+                cornerRadius = 26f * d
+                setStroke(3, Color.parseColor("#886366F1"))
             }
         }
-
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val orbSz = (42 * d).toInt()
         val orb = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(orbSz, orbSz)
-            gravity = Gravity.CENTER; text = "🎙️"; textSize = 18f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER; text = "✦"; textSize = 18f; setTextColor(Color.WHITE)
         }
         val statusTv = TextView(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (12 * d).toInt() }
-            text = "Baarish • Listening..."; textSize = 14f; setTextColor(Color.parseColor("#38BDF8"))
-        }
-        val closeBtn = TextView(this).apply {
-            text = "✕"; textSize = 18f; setTextColor(Color.parseColor("#94A3B8"))
-            setPadding((12 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt())
-            setOnClickListener { tts?.stop(); finishOverlayConversation() }
-        }
-        header.addView(orb); header.addView(statusTv); header.addView(closeBtn)
-
-        val bodyTv = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * d).toInt() }
-            text = "Speak naturally..."; textSize = 15f; setTextColor(Color.parseColor("#F1F5F9"))
-            maxLines = 5; ellipsize = TextUtils.TruncateAt.END
-        }
-
-        card.addView(header); card.addView(bodyTv)
-        popupRoot = card; popupOrb = orb; popupStatus = statusTv; popupText = bodyTv
-
-        try { windowManager?.addView(card, params); updatePopupVisual("LISTENING", null) }
-        catch (_: Exception) { popupRoot = null }
-    }
-
-    private fun updatePopupVisual(state: String, bodyMessage: String?) {
-        val orb = popupOrb ?: return
-        mainHandler.post {
-            orbAnimator?.cancel()
-            val (colors, icon, label) = when (state) {
-                "LISTENING" -> Triple(intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#2563EB")), "🎙️", "Baarish • Listening...")
-                "THINKING" -> Triple(intArrayOf(Color.parseColor("#A855F7"), Color.parseColor("#4F46E5")), "✨", "Baarish • Thinking...")
-                else -> Triple(intArrayOf(Color.parseColor("#10B981"), Color.parseColor("#0284C7")), "🔊", "Baarish • Speaking...")
-            }
-            orb.text = icon
-            orb.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
-                shape = GradientDrawable.OVAL; setStroke(3, Color.parseColor("#88FFFFFF"))
-            }
-            popupStatus?.text = label
-            popupStatus?.setTextColor(Color.parseColor(when (state) {
-                "LISTENING" -> "#38BDF8"; "THINKING" -> "#C084FC"; else -> "#34D399"
-            }))
-            if (!bodyMessage.isNullOrEmpty()) popupText?.text = bodyMessage
-
-            orbAnimator = ObjectAnimator.ofPropertyValuesHolder(orb, PropertyValuesHolder.ofFloat("scaleX", 1f, 1.15f), PropertyValuesHolder.ofFloat("scaleY", 1f, 1.15f)).apply {
-                duration = 520L; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
-            }
-        }
-    }
-
-    private fun hideSiriPopup() {
-        mainHandler.post {
-            orbAnimator?.cancel(); orbAnimator = null
-            popupRoot?.let { try { windowManager?.removeView(it) } catch (_: Exception) {} }
-            popupRoot = null; popupOrb = null; popupStatus = null; popupText = null
-        }
-    }
-
-    private fun destroyAndroidRecognizer() {
-        try { androidRecognizer?.destroy() } catch (_: Exception) {} finally { androidRecognizer = null }
-    }
-
-    private fun createNotificationChannels() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_BG, "Baarish Background Listener", NotificationManager.IMPORTANCE_LOW))
-            }
-
-     private fun buildForegroundNotification(text: String = "Listening..."): Notification {
-        return NotificationCompat.Builder(this, CH_BG)
-            .setContentTitle("Baarish Assistant")
-            .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setOngoing(true)
-            .build()
-     }
-         override fun onBind(intent: Intent?): IBinder? {
-        return null
-    }
-}
