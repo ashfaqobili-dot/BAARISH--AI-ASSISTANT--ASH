@@ -388,4 +388,30 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun requestBasicPermissions() {
         val needed = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) needed.add(Manifest.permission.POST_NOTIFICATIONS)
-        val missing = needed.filter { ContextCompat.checkSelfPermission(this, 
+            val missing = needed.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+    if (missing.isNotEmpty()) {
+        ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1001)
+    }
+    }
+        private fun updateStatus(text: String, colorHex: String) {
+        mainHandler.post {
+            tvStatus.text = text
+            tvStatus.setTextColor(Color.parseColor(colorHex))
+        }
+    }
+
+    private fun destroyRecognizer() {
+        mainHandler.post {
+            try {
+                speechRecognizer?.cancel()
+                speechRecognizer?.destroy()
+            } catch (_: Exception) {}
+            speechRecognizer = null
+        }
+    }
+
+    private fun runPermissionWizard() {
+        requestBasicPermissions()
+    }
+}
+
