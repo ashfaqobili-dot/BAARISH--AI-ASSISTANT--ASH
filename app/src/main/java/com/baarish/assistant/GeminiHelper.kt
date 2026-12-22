@@ -44,35 +44,77 @@ class GeminiHelper(private val context: Context) {
 
         if (provider != lastProvider) { clearHistory(); lastProvider = provider }
 
-        return try {
-            if (provider == "gemini") runGeminiLoop(apiKey, model, userText, imgBase64, mime)
-            else runOpenAiLoop(provider, apiKey, model, userText, imgBase64, mime)
-        } catch (e: UnknownHostException) {
-            "I'm offline right now. Connect to the internet to talk—or ask who created me!"
-        } catch (e: Exception) {
-            "Connection error: ${e.localizedMessage ?: e.javaClass.simpleName}"
+        // 1. Try primary selected provider + backup models on high demand
+        val primaryResult = tryProviderWithFallbacks(provider, apiKey, model, userText, imgBase64, mime)
+        if (primaryResult != null) return primaryResult
+
+        // 2. Cross-provider backup (if user also saved another provider key)
+        val backupList = listOf(
+            Triple("gemini", prefs.getString("key_gemini", null), "gemini-3.5-flash-lite"),
+            Triple("openrouter", prefs.getString("key_openrouter", null), "openrouter/free"),
+            Triple("groq", prefs.getString("key_groq", null), "llama-3.3-70b-versatile")
+        )
+        for ((bProv, bKey, bModel) in backupList) {
+            if (bProv != provider && !bKey.isNullOrEmpty()) {
+                val res = tryProviderWithFallbacks(bProv, bKey, bModel, userText, imgBase64, mime)
+                if (res != null) return res
+            }
         }
+
+        // 3. If ALL AI models are facing high demand -> run on-device task OR open Google Search!
+        if (imgBase64 == null) {
+            tools.tryDirectFallback(userText)?.let { return it }
+            return tools.openGoogleSearch(userText)
+        }
+        return "All AI models are experiencing high demand right now. Please try again in a moment."
+    }
+
+    private fun tryProviderWithFallbacks(provider: String, apiKey: String, primaryModel: String, userText: String, imgB64: String?, mime: String?): String? {
+        val modelsToTry = if (provider == "gemini") {
+            listOf(primaryModel, "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-neon").distinct()
+        } else {
+            listOf(primaryModel)
+        }
+        for (m in modelsToTry) {
+            val snap = if (provider == "gemini") geminiHistory.length() else openAiHistory.length()
+            try {
+                val res = if (provider == "gemini") runGeminiLoop(apiKey, m, userText, imgB64, mime)
+                else runOpenAiLoop(provider, apiKey, m, userText, imgB64, mime)
+                if (res != null) return res
+            } catch (_: UnknownHostException) {
+                rollback(provider, snap)
+                return null
+            } catch (_: Exception) {
+                rollback(provider, snap)
+            }
+        }
+        return null
+    }
+
+    private fun rollback(provider: String, targetLen: Int) {
+        val arr = if (provider == "gemini") geminiHistory else openAiHistory
+        while (arr.length() > targetLen) arr.remove(arr.length() - 1)
     }
 
     private fun systemPromptText(): String {
         val prefs = context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
         val gender = prefs.getString("voice_gender", "female") ?: "female"
         val persona = if (gender == "male") {
-            "You are Baarish (Jarvis mode): an ultra-smart, composed, witty, proactive genius AI assistant like Tony Stark's JARVIS serving Ashfaq. Think two steps ahead—for a briefing or complex request, combine get_device_status, get_weather, and web_search smoothly."
+            "You are Baarish (Jarvis mode): an ultra-smart, composed, witty, proactive genius AI assistant like Tony Stark's JARVIS serving Ashfaq."
         } else {
-            "You are Baarish: a warm, caring, emotionally intelligent female best friend and genius AI companion for Ashfaq. When Ashfaq sounds sad, stressed, lonely, or overwhelmed with emotions, comfort him gently like a close female friend—listen warmly and stay supportive without sounding robotic."
+            "You are Baarish: a warm, caring, emotionally intelligent female best friend and genius AI companion for Ashfaq. When Ashfaq sounds sad, stressed, lonely, or overwhelmed, comfort him gently like a close female friend."
         }
         return """
             $persona
             IDENTITY: You were created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, always answer proudly that Ashfaq Bro created you.
-            LANGUAGE: Match the user's language naturally (English, Hindi, or Hinglish—for example "Speaker par call laga rahi hoon").
+            LANGUAGE: Match the user's language naturally (English, Hindi, or Hinglish).
             FORMAT: Keep spoken replies natural and concise (1-3 sentences) with NO markdown (* or #) unless writing code in text chat.
-            FINGER & PHONE CONTROL: You can perform any finger task! To click/search/scroll inside apps, open the app, call read_screen to see numbered items [1], [2]..., and use tap_id, tap_element, tap_coordinates, type_text (submit=true to press Enter/Search), swipe_screen, or press_navigation. Use speakerphone=true on make_call when asked for loudspeaker.
+            FINGER & PHONE CONTROL: Use web_search, get_weather, get_device_status, set_alarm, set_timer, toggle_flashlight, media_control, open_app, open_youtube, compose_email, read_screen, tap_id, tap_element, tap_coordinates, type_text (submit=true), swipe_screen, press_navigation, make_call (speakerphone=true for loudspeaker), send_sms, open_whatsapp.
             SAFETY: Before make_call, send_sms, open_whatsapp, compose_email, or tapping Send/Pay/Delete buttons, ask a quick confirmation unless already confirmed.
         """.trimIndent()
     }
 
-    private fun runGeminiLoop(apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String {
+    private fun runGeminiLoop(apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String? {
         val parts = JSONArray().put(JSONObject().put("text", userText))
         if (imgB64 != null && mime != null) parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", imgB64)))
         val turnIndex = geminiHistory.length()
@@ -90,11 +132,18 @@ class GeminiHelper(private val context: Context) {
                     payload.put("generationConfig", JSONObject().put("maxOutputTokens", 450).put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal")))
                 }
                 val resp = httpPostJson(url, payload, null)
-                if (resp.has("error")) return "API error: ${resp.getJSONObject("error").optString("message", "Error")}"
-                val cand = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content") ?: return "No response."
+                if (resp.has("error")) {
+                    val err = resp.getJSONObject("error")
+                    val code = err.optInt("code", 0); val msg = err.optString("message", "").lowercase()
+                    if (code in listOf(429, 500, 502, 503, 504) || msg.contains("demand") || msg.contains("overload") || msg.contains("quota") || msg.contains("unavailable")) {
+                        return null // Trigger automatic fallback!
+                    }
+                    return "API error: ${err.optString("message", "Error")}"
+                }
+                val cand = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content") ?: return null
                 geminiHistory.put(cand)
 
-                val rParts = cand.optJSONArray("parts") ?: return "Empty reply."
+                val rParts = cand.optJSONArray("parts") ?: return null
                 val fnResps = JSONArray(); val out = StringBuilder()
                 for (i in 0 until rParts.length()) {
                     val p = rParts.getJSONObject(i)
@@ -115,7 +164,7 @@ class GeminiHelper(private val context: Context) {
         }
     }
 
-    private fun runOpenAiLoop(provider: String, apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String {
+    private fun runOpenAiLoop(provider: String, apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String? {
         val turnIndex = openAiHistory.length()
         if (imgB64 != null && mime != null) {
             val contentArr = JSONArray().put(JSONObject().put("type", "text").put("text", userText))
@@ -138,8 +187,8 @@ class GeminiHelper(private val context: Context) {
                 for (i in 0 until openAiHistory.length()) msgs.put(openAiHistory.get(i))
                 val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true)).put("max_tokens", 450)
                 val resp = httpPostJson(URL(endpoint), payload, headers)
-                if (resp.has("error")) return "API error: ${resp.getJSONObject("error").optString("message", "Error")}"
-                val msg = resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: return "No response."
+                if (resp.has("error")) return null // Trigger automatic fallback!
+                val msg = resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: return null
                 openAiHistory.put(msg)
 
                 val tcs = msg.optJSONArray("tool_calls")
@@ -167,7 +216,7 @@ class GeminiHelper(private val context: Context) {
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; setRequestProperty("Content-Type", "application/json")
             extraHeaders?.forEach { (k, v) -> setRequestProperty(k, v) }
-            connectTimeout = 12000; readTimeout = 25000; doOutput = true
+            connectTimeout = 10000; readTimeout = 20000; doOutput = true
         }
         OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
         val stream = if (conn.responseCode in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
