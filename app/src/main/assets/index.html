@@ -11,7 +11,6 @@
   <div class="bg-glow bg-glow-2"></div>
 
   <div class="app-shell">
-    <!-- TOP BAR -->
     <header class="topbar glass">
       <div class="brand">
         <span class="brand-dot"></span>
@@ -22,13 +21,11 @@
       </div>
       <button id="homeWakeBadge" class="wake-pill" onclick="toggleWake()">
         <span class="wake-dot"></span>
-        <span id="wakeBadgeText">Hey Baarish: OFF</span>
+        <span id="wakeBadgeText">Hey Rain: OFF</span>
       </button>
     </header>
 
-    <!-- MAIN CONTENT VIEWS -->
     <main class="main-area">
-      <!-- VIEW: HOME & CHAT -->
       <section id="view-home" class="view active">
         <div id="heroSection" class="hero">
           <div class="orb-wrap" onclick="openVoiceMode()">
@@ -46,10 +43,17 @@
           </div>
         </div>
 
+        <div id="photoPreviewBar" class="glass hidden" style="display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:14px;">
+          <img id="photoThumb" style="width:42px;height:42px;border-radius:8px;object-fit:cover;" />
+          <span style="flex:1;font-size:12px;color:#94a3b8;">Photo attached — ask anything!</span>
+          <button onclick="clearPhoto()" style="background:none;border:none;color:#f87171;font-size:16px;padding:4px 8px;">✕</button>
+        </div>
+
         <div class="composer glass">
           <button id="btnMic" class="icon-btn mic-glow" onclick="openVoiceMode()" title="Voice Mode">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
           </button>
+          <button class="icon-btn" style="background:rgba(99,102,241,0.32);font-size:17px;" onclick="pickPhoto()" title="Attach Photo">📷</button>
           <input id="chatInput" type="text" placeholder="Ask Baarish anything..." autocomplete="off" />
           <button id="btnSend" class="send-btn" onclick="sendChat()" title="Send">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
@@ -57,7 +61,6 @@
         </div>
       </section>
 
-      <!-- VIEW: HISTORY -->
       <section id="view-history" class="view">
         <div class="section-head">
           <h2>Conversation History</h2>
@@ -66,7 +69,6 @@
         <div id="historyList" class="list-stack"></div>
       </section>
 
-      <!-- VIEW: EXPLORE AI -->
       <section id="view-explore" class="view">
         <div class="section-head">
           <h2>Explore AI</h2>
@@ -86,28 +88,27 @@
             <div class="ex-icon c4">💻</div><h3>Coding Assistant</h3><p>Debug, explain & write code</p>
           </div>
           <div class="explore-card glass" onclick="launchExplore('image')">
-            <div class="ex-icon c5">🖼️</div><h3>AI Image Helper</h3><p>Generate prompts & visual ideas</p>
+            <div class="ex-icon c5">🖼️</div><h3>Photo Vision</h3><p>Upload any photo & ask Baarish</p>
           </div>
           <div class="explore-card glass" onclick="launchExplore('research')">
-            <div class="ex-icon c6">🌐</div><h3>Web & App Agent</h3><p>Open YouTube, Gmail & apps</p>
+            <div class="ex-icon c6">🌐</div><h3>Live Web & Apps</h3><p>News, weather, YouTube & Gmail</p>
           </div>
           <div class="explore-card glass" onclick="launchExplore('planner')">
-            <div class="ex-icon c7">📅</div><h3>Daily Planner</h3><p>Organize today's schedule</p>
+            <div class="ex-icon c7">📅</div><h3>Daily Planner</h3><p>Alarms, timers & daily schedule</p>
           </div>
           <div class="explore-card glass" onclick="launchExplore('reminder')">
-            <div class="ex-icon c8">⏰</div><h3>Smart Reminders</h3><p>Quick messages, calls & tasks</p>
+            <div class="ex-icon c8">⏰</div><h3>Phone Actions</h3><p>Calls, SMS, WhatsApp & Torch</p>
           </div>
         </div>
       </section>
 
-      <!-- VIEW: SETTINGS -->
       <section id="view-settings" class="view">
         <div class="section-head"><h2>Personalization & Setup</h2></div>
         <div class="settings-stack">
           <div class="card glass">
             <div class="row-between"><span>Light Theme</span><input id="toggleTheme" type="checkbox" onchange="toggleThemeMode(this.checked)" /></div>
             <div class="row-between"><span>Orb & Glow Animations</span><input id="toggleAnim" type="checkbox" checked onchange="toggleAnimPref(this.checked)" /></div>
-            <div class="row-between"><span>Background "Hey Baarish"</span><input id="toggleWakeWord" type="checkbox" onchange="toggleWake()" /></div>
+            <div class="row-between"><span>Background "Rain / Hey Baarish"</span><input id="toggleWakeWord" type="checkbox" onchange="toggleWake()" /></div>
           </div>
 
           <div class="card glass">
@@ -125,7 +126,7 @@
 
           <div class="card glass">
             <div class="card-title">Studio Neural Voice (ElevenLabs)</div>
-            <p class="muted small">To use a warm female or cloned custom voice like your audio clip, paste your ElevenLabs API Key & Voice ID (leave blank for free phone voice).</p>
+            <p class="muted small">Paste your ElevenLabs API Key & Voice ID for a realistic human or cloned voice.</p>
             <input id="etElKey" type="password" class="txt-in" placeholder="ElevenLabs API Key (optional)" />
             <input id="etElVoice" type="text" class="txt-in" placeholder="Voice ID (default: Rachel)" />
             <button class="action-btn primary" onclick="saveElevenLabs()">✨ Save Studio Voice</button>
@@ -139,13 +140,12 @@
         </div>
       </section>
 
-      <!-- VIEW: PROFILE -->
       <section id="view-profile" class="view">
         <div class="section-head"><h2>Profile & System</h2></div>
         <div class="card glass profile-hero">
           <div class="avatar">B</div>
           <div class="brand-title">BAARISH AI</div>
-          <div class="muted small">Intelligence Beyond Imagination • v2030</div>
+          <div class="muted small">Created by Ashfaq Bro • v2030</div>
         </div>
         <div class="card glass">
           <label class="field-lbl">Your Name</label>
@@ -162,7 +162,6 @@
       </section>
     </main>
 
-    <!-- BOTTOM NAVIGATION (6 ITEMS) -->
     <nav class="bottom-nav glass">
       <button class="nav-btn active" data-tab="home" onclick="switchTab('home')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
@@ -191,7 +190,6 @@
     </nav>
   </div>
 
-  <!-- FULL-SCREEN VOICE MODE OVERLAY -->
   <div id="voiceOverlay" class="voice-overlay hidden">
     <div id="voiceStateLabel" class="voice-badge">Listening...</div>
     <canvas id="voiceOrbCanvas" width="300" height="300"></canvas>
