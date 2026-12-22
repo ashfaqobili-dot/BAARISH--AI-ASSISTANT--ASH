@@ -115,7 +115,8 @@ class PhoneTools(private val context: Context) {
             "get_device_status" -> {
                 val now = SimpleDateFormat("EEEE, dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
                 val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-                "Current time: $now. Battery: ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}\%${if (bm.isCharging) " (charging)" else ""}."
+                val charging = if (bm.isCharging) " (charging)" else ""
+                "Current time: $now. Battery: ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%$charging."
             }
             "set_alarm" -> {
                 val h = args.optInt("hour", 7).coerceIn(0, 23)
@@ -327,5 +328,4 @@ class PhoneTools(private val context: Context) {
             val loc = geo.optJSONArray("results")?.optJSONObject(0) ?: return "City '$city' not found."
             val cur = JSONObject(httpGet("https://api.open-meteo.com/v1/forecast?latitude=${loc.getDouble("latitude")}&longitude=${loc.getDouble("longitude")}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m")).getJSONObject("current")
             val desc = when (cur.optInt("weather_code", 0)) {
-                0 -> "Clear sky"
-               
+           
