@@ -113,20 +113,15 @@ class MainActivity : AppCompatActivity() {
             } else raw
             val out = ByteArrayOutputStream()
             bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
-            if (bmp != raw) bmp.recycle()
-            raw.recycle()
+            if (bmp != raw) bmp.recycle(); raw.recycle()
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
         } catch (_: Exception) { null }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (pageLoaded) callJs("window.onNativeStateSync && window.onNativeStateSync()")
-    }
+    override fun onResume() { super.onResume(); if (pageLoaded) callJs("window.onNativeStateSync && window.onNativeStateSync()") }
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
+        super.onNewIntent(intent); setIntent(intent)
         if (intent.getBooleanExtra("WAKE_UP", false)) {
             if (pageLoaded) startConversation(true) else pendingWakeUp = true
         }
@@ -246,8 +241,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openAccessibilitySetup() {
-        AlertDialog.Builder(this).setTitle("Enable Screen Control")
-            .setMessage("Tap 'Baarish Screen Control' and turn it ON.\n\nIf Android 16 says 'Restricted setting': open Fix Lock/Battery/SMS -> Open App Info -> 3 dots (top right) -> Allow restricted settings first!")
+        AlertDialog.Builder(this).setTitle("Enable Finger Control")
+            .setMessage("Tap 'Baarish Screen Control' and turn it ON.\n\nIf Android 16 says 'Restricted setting': open Fix Lock-Screen/Battery/SMS -> Open App Info -> 3 dots (top right) -> Allow restricted settings first!")
             .setPositiveButton("Open Accessibility") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             .setNegativeButton("Cancel", null).show()
     }
@@ -260,8 +255,15 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Turn ON 'Allow display over other apps' for Baarish", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply { data = Uri.parse("package:$packageName") }); return
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (!nm.canUseFullScreenIntent()) {
+                Toast.makeText(this, "Turn ON 'Full screen notifications' so Baarish wakes locked screen!", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply { data = Uri.parse("package:$packageName") }); return
+            }
+        }
         AlertDialog.Builder(this).setTitle("Final Android 16 Setup")
-            .setMessage("Battery & Overlay are ON!\n\nTo allow SMS & Screen Control:\nTap 'Open App Info' -> 3 dots (top-right) -> 'Allow restricted settings'.")
+            .setMessage("Battery, Overlay & Lock-Screen Wake are ON!\n\nTo allow SMS & Finger Control:\nTap 'Open App Info' -> 3 dots (top-right) -> 'Allow restricted settings'.")
             .setPositiveButton("Open App Info") { _, _ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply { data = Uri.parse("package:$packageName") }) }
             .setNegativeButton("Done", null).show()
     }
