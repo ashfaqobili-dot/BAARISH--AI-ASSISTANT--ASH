@@ -10,7 +10,6 @@
   <div class="bg-glow bg-glow-1"></div>
   <div class="bg-glow bg-glow-2"></div>
 
-  <!-- SHARED HOLOGRAPHIC COMPANION GIRL AVATAR -->
   <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="holoHair" x1="0" y1="0" x2="1" y2="1">
@@ -135,7 +134,13 @@
             <div class="row-between"><span>Crystal Orb Animations</span><input id="toggleAnim" type="checkbox" checked onchange="toggleAnimPref(this.checked)" /></div>
             <div class="row-between"><span>Background "Rain / Hey Baarish"</span><input id="toggleWakeWord" type="checkbox" onchange="toggleWake()" /></div>
           </div>
+
           <div class="card glass">
+            <div class="card-title">Choose AI Voice & Personality (Free)</div>
+            <div style="display:flex;gap:8px;">
+              <button id="btnVoiceFemale" class="action-btn primary" onclick="pickGender('female')">👩 Female (Baarish)</button>
+              <button id="btnVoiceMale" class="action-btn" onclick="pickGender('male')">🤵 Male (Jarvis)</button>
+            </div>
             <label class="field-lbl">Speech & Recognition Language</label>
             <select id="selLang" onchange="saveVoicePrefs()">
               <option value="en-IN">🇮🇳 English (India / Hinglish)</option>
@@ -145,15 +150,8 @@
             </select>
             <label class="field-lbl">Voice Speed: <span id="speedVal">1.05x</span></label>
             <input id="rangeSpeed" type="range" min="0.7" max="1.5" step="0.05" value="1.05" oninput="updateSpeedLabel(this.value)" onchange="saveVoicePrefs()" />
-            <button class="action-btn" onclick="nativeCall('openVoicePicker')">🗣️ Choose Built-In Phone Voice</button>
           </div>
-          <div class="card glass">
-            <div class="card-title">Studio Female Voice (ElevenLabs)</div>
-            <p class="muted small">Paste your ElevenLabs API Key & Voice ID for a warm, realistic female voice.</p>
-            <input id="etElKey" type="password" class="txt-in" placeholder="ElevenLabs API Key (optional)" />
-            <input id="etElVoice" type="text" class="txt-in" placeholder="Voice ID (default: Rachel)" />
-            <button class="action-btn primary" onclick="saveElevenLabs()">✨ Save Studio Voice</button>
-          </div>
+
           <div class="card glass">
             <button class="action-btn primary" onclick="nativeCall('openConnect')">🔌 Connect Google AI / ChatGPT / OpenRouter</button>
             <button class="action-btn" onclick="nativeCall('openAccessibility')">🤖 Enable Finger Control (Accessibility)</button>
