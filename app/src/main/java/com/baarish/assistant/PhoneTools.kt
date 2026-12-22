@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
@@ -46,30 +47,32 @@ class PhoneTools(private val context: Context) {
         fun t(name: String, desc: String, props: List<Pair<String, String>>, req: List<String>, types: Map<String, String> = emptyMap()): JSONObject {
             val po = JSONObject()
             props.forEach { (k, d) ->
-                val rawType = types[k] ?: "string"
-                po.put(k, JSONObject().put("type", if (openAi) rawType.lowercase() else rawType.uppercase()).put("description", d))
+                val rt = types[k] ?: "string"
+                po.put(k, JSONObject().put("type", if (openAi) rt.lowercase() else rt.uppercase()).put("description", d))
             }
             val fn = JSONObject().put("name", name).put("description", desc).put("parameters", JSONObject()
                 .put("type", if (openAi) "object" else "OBJECT").put("properties", po).put("required", JSONArray(req)))
             return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
         }
         return JSONArray().apply {
-            put(t("web_search", "Search the live internet for news, cricket scores, facts, prices, or current events.", listOf("query" to "Search query"), listOf("query")))
+            put(t("web_search", "Search live internet for news, cricket, facts, or current info.", listOf("query" to "Search query"), listOf("query")))
             put(t("get_weather", "Get live current weather for any city.", listOf("city" to "City name"), listOf("city")))
-            put(t("get_device_status", "Get exact current time, date, day of week, and phone battery percentage.", emptyList(), emptyList()))
-            put(t("set_alarm", "Set an alarm on the phone.", listOf("hour" to "Hour 0-23", "minute" to "Minute 0-59", "label" to "Alarm label"), listOf("hour", "minute"), mapOf("hour" to "integer", "minute" to "integer")))
-            put(t("set_timer", "Set a countdown timer in seconds.", listOf("seconds" to "Duration in seconds", "label" to "Timer label"), listOf("seconds"), mapOf("seconds" to "integer")))
-            put(t("toggle_flashlight", "Turn phone torch/flashlight on or off.", listOf("turn_on" to "true for ON, false for OFF"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
-            put(t("media_control", "Control music playback: play, pause, next, or previous.", listOf("action" to "play, pause, next, or previous"), listOf("action")))
-            put(t("open_app", "Open any installed app like YouTube, Gmail, Chrome, Spotify, Settings.", listOf("app_name" to "App name"), listOf("app_name")))
-            put(t("open_youtube", "Open YouTube and search for a video or topic.", listOf("query" to "Search query"), listOf("query")))
+            put(t("get_device_status", "Get current time, date, day, and battery percentage.", emptyList(), emptyList()))
+            put(t("set_alarm", "Set an alarm on the phone.", listOf("hour" to "Hour 0-23", "minute" to "Minute 0-59", "label" to "Label"), listOf("hour", "minute"), mapOf("hour" to "integer", "minute" to "integer")))
+            put(t("set_timer", "Set a countdown timer in seconds.", listOf("seconds" to "Seconds", "label" to "Label"), listOf("seconds"), mapOf("seconds" to "integer")))
+            put(t("toggle_flashlight", "Turn torch/flashlight on or off.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+            put(t("media_control", "Control music: play, pause, next, or previous.", listOf("action" to "play, pause, next, previous"), listOf("action")))
+            put(t("open_app", "Open any installed app like YouTube, Gmail, Chrome, Instagram, Spotify, Settings.", listOf("app_name" to "App name"), listOf("app_name")))
+            put(t("open_youtube", "Open YouTube and search for a video or song.", listOf("query" to "Search query"), listOf("query")))
             put(t("compose_email", "Open email app to compose an email.", listOf("to_email" to "Recipient", "subject" to "Subject", "body" to "Body"), listOf("to_email", "subject", "body")))
             put(t("read_screen", "Read visible text, buttons, and inputs on current screen.", emptyList(), emptyList()))
             put(t("tap_element", "Tap a button or item on screen matching text.", listOf("text" to "Visible text"), listOf("text")))
-            put(t("type_text", "Type text into an input/search field on screen.", listOf("text" to "Text", "field_hint" to "Optional hint"), listOf("text")))
+            put(t("tap_coordinates", "Tap screen by percentage coordinates (0-100) when a button has no text.", listOf("x_percent" to "Left to right 1-99", "y_percent" to "Top to bottom 1-99"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number")))
+            put(t("swipe_screen", "Perform a real finger swipe gesture: up, down, left, right.", listOf("direction" to "up, down, left, or right"), listOf("direction")))
+            put(t("type_text", "Type text into an input/search box on screen.", listOf("text" to "Text", "field_hint" to "Optional hint"), listOf("text")))
             put(t("scroll_screen", "Scroll current screen up or down.", listOf("direction" to "up or down"), listOf("direction")))
-            put(t("press_navigation", "Press navigation button: back, home, or recents.", listOf("action" to "back, home, or recents"), listOf("action")))
-            put(t("make_call", "Call a saved contact by name.", listOf("contact_name" to "Contact name"), listOf("contact_name")))
+            put(t("press_navigation", "System action: back, home, recents, notifications, quick_settings, screenshot.", listOf("action" to "Action name"), listOf("action")))
+            put(t("make_call", "Call a contact by name. Set speakerphone=true if user asks for loudspeaker/speaker.", listOf("contact_name" to "Contact name", "speakerphone" to "true for loudspeaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
             put(t("send_sms", "Send SMS to a saved contact.", listOf("contact_name" to "Contact name", "message" to "SMS text"), listOf("contact_name", "message")))
             put(t("open_whatsapp", "Open WhatsApp chat to a contact with a message.", listOf("contact_name" to "Contact name", "message" to "Message"), listOf("contact_name", "message")))
         }
@@ -84,48 +87,35 @@ class PhoneTools(private val context: Context) {
                 val now = SimpleDateFormat("EEEE, dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
                 val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
                 val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                val chg = if (bm.isCharging) " (charging)" else ""
-                "Current date and time: $now. Phone battery: $pct%$chg."
+                "Current time: $now. Battery: $pct%${if (bm.isCharging) " (charging)" else ""}."
             }
             "set_alarm" -> {
-                val h = args.optInt("hour", 7).coerceIn(0, 23)
-                val m = args.optInt("minute", 0).coerceIn(0, 59)
+                val h = args.optInt("hour", 7).coerceIn(0, 23); val m = args.optInt("minute", 0).coerceIn(0, 59)
                 val lbl = args.optString("label", "Baarish Alarm")
-                safeStart(Intent(AlarmClock.ACTION_SET_ALARM).apply {
-                    putExtra(AlarmClock.EXTRA_HOUR, h); putExtra(AlarmClock.EXTRA_MINUTES, m)
-                    putExtra(AlarmClock.EXTRA_MESSAGE, lbl); putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                })
-                String.format(Locale.US, "Alarm set for %02d:%02d (%s).", h, m, lbl)
+                safeStart(Intent(AlarmClock.ACTION_SET_ALARM).apply { putExtra(AlarmClock.EXTRA_HOUR, h); putExtra(AlarmClock.EXTRA_MINUTES, m); putExtra(AlarmClock.EXTRA_MESSAGE, lbl); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
+                String.format(Locale.US, "Alarm set for %02d:%02d.", h, m)
             }
             "set_timer" -> {
                 val sec = args.optInt("seconds", 60).coerceAtLeast(1)
-                val lbl = args.optString("label", "Baarish Timer")
-                safeStart(Intent(AlarmClock.ACTION_SET_TIMER).apply {
-                    putExtra(AlarmClock.EXTRA_LENGTH, sec); putExtra(AlarmClock.EXTRA_MESSAGE, lbl); putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                })
+                safeStart(Intent(AlarmClock.ACTION_SET_TIMER).apply { putExtra(AlarmClock.EXTRA_LENGTH, sec); putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish Timer")); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
                 "Timer set for $sec seconds."
             }
             "toggle_flashlight" -> {
                 val on = args.optBoolean("turn_on", true)
                 try {
                     val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-                    val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
-                        ?: return "No flashlight found."
-                    cm.setTorchMode(id, on)
-                    if (on) "Flashlight turned on." else "Flashlight turned off."
-                } catch (e: Exception) { "Could not toggle flashlight: ${e.message}" }
+                    val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return "No flashlight found."
+                    cm.setTorchMode(id, on); if (on) "Flashlight on." else "Flashlight off."
+                } catch (e: Exception) { "Could not toggle flashlight." }
             }
             "media_control" -> {
                 val code = when (args.optString("action").lowercase()) {
-                    "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
-                    "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-                    "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
-                    else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                    "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE; else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
                 }
                 val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-                "Media ${args.optString("action")} executed."
+                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                "Done."
             }
             "open_app" -> launchApp(args.optString("app_name"))
             "open_youtube" -> {
@@ -137,8 +127,7 @@ class PhoneTools(private val context: Context) {
                 "Opened YouTube search for '$q'."
             }
             "compose_email" -> {
-                val uri = Uri.parse("mailto:${Uri.encode(args.optString("to_email"))}?subject=${Uri.encode(args.optString("subject"))}&body=${Uri.encode(args.optString("body"))}")
-                safeStart(Intent(Intent.ACTION_SENDTO, uri))
+                safeStart(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(args.optString("to_email"))}?subject=${Uri.encode(args.optString("subject"))}&body=${Uri.encode(args.optString("body"))}")))
                 "Opened email compose window."
             }
             "read_screen" -> acc?.readScreenSummary() ?: "Screen Control (Accessibility) is OFF. Enable it in Settings."
@@ -147,12 +136,39 @@ class PhoneTools(private val context: Context) {
                 if (acc.tapByText(args.optString("text"))) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped '${args.optString("text")}'." }
                 else "Could not find '${args.optString("text")}' on screen."
             }
-            "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", "")) == true) "Typed text." else "No input field found (or Screen Control is OFF)."
+            "tap_coordinates" -> {
+                if (acc == null) return "Screen Control (Accessibility) is OFF."
+                if (acc.tapPercent(args.optDouble("x_percent", 50.0).toFloat(), args.optDouble("y_percent", 50.0).toFloat())) {
+                    try { Thread.sleep(700) } catch (_: Exception) {}; "Tapped screen."
+                } else "Tap failed."
+            }
+            "swipe_screen" -> {
+                if (acc == null) return "Screen Control (Accessibility) is OFF."
+                if (acc.swipeGesture(args.optString("direction", "up"))) { try { Thread.sleep(600) } catch (_: Exception) {}; "Swiped." } else "Swipe failed."
+            }
+            "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", "")) == true) "Typed text." else "No input field found."
             "scroll_screen" -> if (acc?.scrollScreen(args.optString("direction", "down")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Scrolled." } else "Could not scroll."
-            "press_navigation" -> { if (acc == null) return "Screen Control is OFF."; acc.pressNav(args.optString("action", "back")); "Pressed ${args.optString("action", "back")}." }
+            "press_navigation" -> { if (acc == null) return "Screen Control is OFF."; acc.pressNav(args.optString("action", "back")); "Done." }
             "make_call", "send_sms", "open_whatsapp" -> contactTool(name, args)
             else -> "Unknown tool."
         }
+    }
+
+    private fun enableSpeakerAfterDial() {
+        Thread {
+            try {
+                Thread.sleep(1900)
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.mode = AudioManager.MODE_IN_COMMUNICATION
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val spk = am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                    if (spk != null) am.setCommunicationDevice(spk)
+                } else {
+                    @Suppress("DEPRECATION")
+                    am.isSpeakerphoneOn = true
+                }
+            } catch (_: Exception) {}
+        }.start()
     }
 
     private fun runWebSearch(query: String, provider: String, apiKey: String): String {
@@ -165,8 +181,7 @@ class PhoneTools(private val context: Context) {
                 val c = (url.openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); connectTimeout = 8000; readTimeout = 15000; doOutput = true }
                 OutputStreamWriter(c.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
                 if (c.responseCode in 200..299) {
-                    val txt = BufferedReader(InputStreamReader(c.inputStream)).use { it.readText() }
-                    c.disconnect()
+                    val txt = BufferedReader(InputStreamReader(c.inputStream)).use { it.readText() }; c.disconnect()
                     val ans = JSONObject(txt).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text", "") ?: ""
                     if (ans.isNotEmpty()) return ans
                 } else c.disconnect()
@@ -188,14 +203,13 @@ class PhoneTools(private val context: Context) {
             val geo = JSONObject(httpGet("https://geocoding-api.open-meteo.com/v1/search?name=${Uri.encode(city)}&count=1"))
             val loc = geo.optJSONArray("results")?.optJSONObject(0) ?: return "City '$city' not found."
             val lat = loc.getDouble("latitude"); val lon = loc.getDouble("longitude")
-            val name = loc.optString("name", city); val country = loc.optString("country", "")
             val w = JSONObject(httpGet("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"))
             val cur = w.getJSONObject("current")
             val desc = when (cur.optInt("weather_code", 0)) {
                 0 -> "Clear sky"; in 1..3 -> "Partly cloudy"; 45, 48 -> "Foggy"; in 51..67 -> "Rain/Drizzle"
                 in 71..77 -> "Snow"; in 80..82 -> "Rain showers"; in 95..99 -> "Thunderstorm"; else -> "Cloudy"
             }
-            "Weather in $name ($country): ${cur.optDouble("temperature_2m")}°C, $desc, humidity ${cur.optInt("relative_humidity_2m")}%, wind ${cur.optDouble("wind_speed_10m")} km/h."
+            "Weather in ${loc.optString("name", city)}: ${cur.optDouble("temperature_2m")}°C, $desc, humidity ${cur.optInt("relative_humidity_2m")}%, wind ${cur.optDouble("wind_speed_10m")} km/h."
         } catch (_: Exception) { "Could not fetch weather right now." }
     }
 
@@ -233,7 +247,10 @@ class PhoneTools(private val context: Context) {
         return when (name) {
             "make_call" -> {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
-                safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num"))); "Calling $mName now."
+                val spk = args.optBoolean("speakerphone", false)
+                safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num")))
+                if (spk) enableSpeakerAfterDial()
+                if (spk) "Calling $mName on speakerphone." else "Calling $mName now."
             }
             "send_sms" -> {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return "SMS permission not granted."
