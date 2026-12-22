@@ -55,6 +55,7 @@ class PhoneTools(private val context: Context) {
             return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
         }
         return JSONArray().apply {
+            put(t("dial_number", "Open phone dialing pad with a phone number typed, or call raw digits.", listOf("phone_number" to "Phone number digits", "call_now" to "false to open dialing pad with number typed, true to dial"), listOf("phone_number"), mapOf("call_now" to "boolean")))
             put(t("web_search", "Search live internet for news, cricket, facts, or current info.", listOf("query" to "Search query"), listOf("query")))
             put(t("get_weather", "Get live current weather for any city.", listOf("city" to "City name"), listOf("city")))
             put(t("get_device_status", "Get current time, date, day, and battery percentage.", emptyList(), emptyList()))
@@ -62,7 +63,7 @@ class PhoneTools(private val context: Context) {
             put(t("set_timer", "Set a timer in seconds.", listOf("seconds" to "Seconds", "label" to "Label"), listOf("seconds"), mapOf("seconds" to "integer")))
             put(t("toggle_flashlight", "Turn torch on or off.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("media_control", "Control music: play, pause, next, previous.", listOf("action" to "Action"), listOf("action")))
-            put(t("open_app", "Open any installed app like YouTube, Gmail, Chrome, Instagram, Spotify.", listOf("app_name" to "App name"), listOf("app_name")))
+            put(t("open_app", "Open any installed app like YouTube, WhatsApp, Gmail, Chrome, Instagram, Spotify.", listOf("app_name" to "App name"), listOf("app_name")))
             put(t("open_youtube", "Open YouTube and search for a video or song.", listOf("query" to "Search query"), listOf("query")))
             put(t("compose_email", "Open email app to compose an email.", listOf("to_email" to "Recipient", "subject" to "Subject", "body" to "Body"), listOf("to_email", "subject", "body")))
             put(t("read_screen", "Read numbered buttons, icons, switches, inputs on screen.", emptyList(), emptyList()))
@@ -73,7 +74,7 @@ class PhoneTools(private val context: Context) {
             put(t("type_text", "Type text into input box on screen.", listOf("text" to "Text", "field_hint" to "Hint", "submit" to "Press Enter"), listOf("text"), mapOf("submit" to "boolean")))
             put(t("scroll_screen", "Scroll screen up or down.", listOf("direction" to "up or down"), listOf("direction")))
             put(t("press_navigation", "back, home, recents, notifications, quick_settings, screenshot.", listOf("action" to "Action"), listOf("action")))
-            put(t("make_call", "Call contact. Set speakerphone=true for loudspeaker.", listOf("contact_name" to "Name", "speakerphone" to "Loudspeaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
+            put(t("make_call", "Call contact. Set speakerphone=true for loudspeaker.", listOf("contact_name" to "Name or digits", "speakerphone" to "Loudspeaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
             put(t("send_sms", "Send SMS to contact.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
             put(t("open_whatsapp", "Open WhatsApp chat to contact.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
         }
@@ -82,6 +83,16 @@ class PhoneTools(private val context: Context) {
     fun execute(name: String, args: JSONObject, provider: String, apiKey: String): String {
         val acc = BaarishAccessibilityService.instance
         return when (name) {
+            "dial_number" -> {
+                val digits = args.optString("phone_number").replace(Regex("[^0-9+*#]"), "")
+                if (digits.isEmpty()) return "No valid phone number found."
+                val callNow = args.optBoolean("call_now", false)
+                if (callNow && ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+                    safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$digits"))); "Calling $digits now."
+                } else {
+                    safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))); "Opened dialing pad with $digits."
+                }
+            }
             "web_search" -> runWebSearch(args.optString("query"), provider, apiKey)
             "get_weather" -> fetchWeather(args.optString("city"))
             "get_device_status" -> {
@@ -154,6 +165,10 @@ class PhoneTools(private val context: Context) {
 
     fun tryDirectFallback(rawText: String): String? {
         val q = rawText.trim().lowercase()
+        val rawDigits = rawText.replace(Regex("[^0-9]"), "")
+        if ((q.contains("dial") || q.contains("pad") || q.contains("type")) && rawDigits.length >= 6) {
+            return execute("dial_number", JSONObject().put("phone_number", rawDigits).put("call_now", false), "", "")
+        }
         if (q.contains("flashlight") || q.contains("torch")) return execute("toggle_flashlight", JSONObject().put("turn_on", !q.contains("off")), "", "")
         if ((q.contains("time") || q.contains("battery") || q.contains("date")) && q.length < 45) return execute("get_device_status", JSONObject(), "", "")
         if (q.contains("weather") && q.contains(" in ")) {
@@ -250,48 +265,4 @@ class PhoneTools(private val context: Context) {
         val q = when (query.trim().lowercase()) { "yt" -> "youtube"; "mail", "mails", "email" -> "gmail"; else -> query.trim().lowercase() }
         val pm = context.packageManager
         val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == q } ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(q) } ?: return "App '$query' not found."
-        val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return "Cannot open ${match.loadLabel(pm)}."
-        safeStart(launch); try { Thread.sleep(1000) } catch (_: Exception) {}
-        return "Opened ${match.loadLabel(pm)}."
-    }
-
-    private fun contactTool(name: String, args: JSONObject): String {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "Contacts permission not granted."
-        val q = args.optString("contact_name").trim().lowercase()
-        val exact = mutableListOf<Pair<String, String>>(); val starts = mutableListOf<Pair<String, String>>(); val contains = mutableListOf<Pair<String, String>>(); val seen = mutableSetOf<String>()
-        context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
-            val ni = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME); val numi = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (c.moveToNext()) {
-                val n = c.getString(ni) ?: continue; val num = c.getString(numi) ?: continue; val l = n.lowercase()
-                if (seen.add(l)) when { l == q -> exact.add(n to num); l.startsWith(q) -> starts.add(n to num); l.contains(q) -> contains.add(n to num) }
-            }
-        }
-        val matches = when { exact.isNotEmpty() -> exact; starts.isNotEmpty() -> starts; else -> contains }
-        if (matches.isEmpty()) return "No contact found matching '$q'."
-        if (matches.size > 1) return "Multiple contacts matched: ${matches.take(4).joinToString(", ") { it.first }}. Ask which one."
-        val (mName, num) = matches.first(); val msg = args.optString("message").trim()
-        return when (name) {
-            "make_call" -> {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
-                val spk = args.optBoolean("speakerphone", false)
-                safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num")))
-                if (spk) enableSpeakerAfterDial()
-                if (spk) "Calling $mName on speakerphone." else "Calling $mName now."
-            }
-            "send_sms" -> {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return "SMS permission not granted."
-                try {
-                    val sm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) context.getSystemService(SmsManager::class.java) else getLegacySms()
-                    if (msg.length > 160) sm.sendMultipartTextMessage(num, null, sm.divideMessage(msg), null, null) else sm.sendTextMessage(num, null, msg, null, null)
-                    "SMS sent to $mName."
-                } catch (_: Exception) { "Could not send SMS. Enable Allow restricted settings for Baarish." }
-            }
-            else -> {
-                var d = num.replace(Regex("[^0-9+]"), "").removePrefix("+")
-                if (d.length == 10) d = "91$d" else if (d.startsWith("0") && d.length == 11) d = "91" + d.substring(1)
-                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$d&text=${Uri.encode(msg)}"))); "Opened WhatsApp for $mName."
-            }
-        }
-    }
-}
+        val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == q } ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase()
