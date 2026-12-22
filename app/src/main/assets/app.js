@@ -9,11 +9,14 @@ let pendingPhoto = null;
 let chats = JSON.parse(localStorage.getItem("baarish_chats") || "[]");
 let activeChatId = null;
 
-const particles = Array.from({ length: 110 }, (_, i) => {
-  const phi = Math.acos(1 - (2 * (i + 0.5)) / 110);
-  const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-  return { phi, theta, size: 1 + (i % 3) * 0.55, speed: 0.4 + (i % 5) * 0.12 };
-});
+const sparkles = Array.from({ length: 42 }, (_, i) => ({
+  angle: (i / 42) * Math.PI * 2,
+  radius: 0.42 + (i % 7) * 0.075,
+  speed: 0.35 + (i % 5) * 0.14,
+  tilt: ((i % 4) - 1.5) * 0.35,
+  star: i % 5 === 0,
+  colIdx: i % 3
+}));
 
 let t = 0;
 function renderOrb(canvasId) {
@@ -23,46 +26,58 @@ function renderOrb(canvasId) {
   const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
   ctx.clearRect(0, 0, w, h);
 
-  const pal = {
-    IDLE: ["59,130,246", "139,92,246", "34,211,238"],
-    LISTENING: ["34,211,238", "59,130,246", "165,243,252"],
-    THINKING: ["168,85,247", "236,72,153", "99,102,241"],
-    SPEAKING: ["16,185,129", "34,211,238", "59,130,246"]
-  }[aiState] || ["59,130,246", "139,92,246", "34,211,238"];
+  const ringCols = aiState === "THINKING"
+    ? ["168,85,247", "236,72,153", "56,189,248"]
+    : aiState === "SPEAKING"
+      ? ["34,211,238", "16,185,129", "250,204,21"]
+      : ["34,211,238", "236,72,153", "250,204,21"];
 
-  const spd = aiState === "THINKING" ? 2.4 : (aiState === "LISTENING" || aiState === "SPEAKING") ? 1.7 : 0.8;
-  const pulse = 1 + Math.sin(t * 2.4) * 0.04 + ((aiState === "LISTENING" || aiState === "SPEAKING") ? audioLevel * 0.14 : 0);
-  const baseR = (w * 0.3) * pulse;
+  const spd = aiState === "THINKING" ? 2.1 : (aiState === "LISTENING" || aiState === "SPEAKING") ? 1.5 : 0.75;
+  const pulse = 1 + Math.sin(t * 2.2) * 0.03 + ((aiState === "LISTENING" || aiState === "SPEAKING") ? audioLevel * 0.12 : 0);
+  const R = (w * 0.41) * pulse;
 
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
 
-  const core = ctx.createRadialGradient(cx, cy, baseR * 0.05, cx, cy, baseR * 1.45);
-  core.addColorStop(0, `rgba(${pal[2]}, 0.92)`);
-  core.addColorStop(0.38, `rgba(${pal[0]}, 0.55)`);
-  core.addColorStop(0.7, `rgba(${pal[1]}, 0.22)`);
-  core.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = core;
-  ctx.beginPath(); ctx.arc(cx, cy, baseR * 1.45, 0, Math.PI * 2); ctx.fill();
+  // Soft hologram aura behind girl
+  const aura = ctx.createRadialGradient(cx, cy, R * 0.08, cx, cy, R * 1.1);
+  aura.addColorStop(0, `rgba(${ringCols[0]}, 0.42)`);
+  aura.addColorStop(0.55, `rgba(${ringCols[1]}, 0.20)`);
+  aura.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, Math.PI * 2); ctx.fill();
 
+  // Orbiting cyan, pink & gold energy ribbons
+  const tilts = [-0.45, 0.52, -0.08];
   for (let r = 0; r < 3; r++) {
-    ctx.save(); ctx.translate(cx, cy);
-    ctx.rotate(t * (0.45 + r * 0.22) * (r % 2 === 0 ? 1 : -1) * spd);
-    ctx.scale(1, 0.42 + r * 0.14);
-    ctx.strokeStyle = `rgba(${pal[r]}, 0.48)`;
-    ctx.lineWidth = w > 200 ? 2.4 : 1.6;
-    ctx.beginPath(); ctx.arc(0, 0, baseR * (1.02 + r * 0.08), 0, Math.PI * 2); ctx.stroke();
+    ctx.save();
+    ctx.translate(cx, cy + (r === 2 ? R * 0.18 : 0));
+    ctx.rotate(tilts[r] + Math.sin(t * 0.6 + r) * 0.12);
+    ctx.scale(1, 0.36 + r * 0.07);
+    ctx.strokeStyle = `rgba(${ringCols[r]}, ${0.55 + (aiState !== "IDLE" ? 0.25 : 0)})`;
+    ctx.lineWidth = w > 250 ? 3.2 : 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * (0.94 + r * 0.04), t * spd * (r % 2 ? -1 : 1), t * spd * (r % 2 ? -1 : 1) + Math.PI * 1.65);
+    ctx.stroke();
     ctx.restore();
   }
 
-  const rotY = t * 0.55 * spd, rotX = Math.sin(t * 0.35) * 0.4;
-  for (const p of particles) {
-    const th = p.theta + rotY * p.speed;
-    const x = Math.sin(p.phi) * Math.cos(th), y = Math.cos(p.phi), z = Math.sin(p.phi) * Math.sin(th);
-    const y2 = y * Math.cos(rotX) - z * Math.sin(rotX), z2 = y * Math.sin(rotX) + z * Math.cos(rotX);
-    const depth = (z2 + 1.6) / 2.6;
-    ctx.fillStyle = `rgba(${pal[z2 > 0 ? 2 : 1]}, ${0.25 + depth * 0.7})`;
-    ctx.beginPath(); ctx.arc(cx + x * baseR * 1.06, cy + y2 * baseR * 1.06, p.size * depth * (w > 200 ? 1.3 : 1), 0, Math.PI * 2); ctx.fill();
+  // Sparkles & floating light particles
+  for (const s of sparkles) {
+    const a = s.angle + t * s.speed * spd;
+    const x = cx + Math.cos(a) * R * s.radius;
+    const y = cy + Math.sin(a) * R * s.radius * 0.62 + Math.sin(a + s.tilt) * R * 0.2;
+    const alpha = 0.45 + 0.5 * Math.abs(Math.sin(t * 2 + s.angle));
+    ctx.fillStyle = `rgba(${ringCols[s.colIdx]}, ${alpha})`;
+    if (s.star) {
+      const sz = w > 250 ? 5 : 3.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y - sz); ctx.lineTo(x + sz * 0.3, y - sz * 0.3); ctx.lineTo(x + sz, y);
+      ctx.lineTo(x + sz * 0.3, y + sz * 0.3); ctx.lineTo(x, y + sz); ctx.lineTo(x - sz * 0.3, y + sz * 0.3);
+      ctx.lineTo(x - sz, y); ctx.lineTo(x - sz * 0.3, y - sz * 0.3); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(x, y, w > 250 ? 2 : 1.4, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -74,8 +89,8 @@ function renderWave() {
   ctx.clearRect(0, 0, w, h);
   const active = aiState === "LISTENING" || aiState === "SPEAKING";
   const amp = active ? 8 + audioLevel * 20 : aiState === "THINKING" ? 7 : 3;
-  ["#22d3ee", "#818cf8", "#a855f7"].forEach((col, idx) => {
-    ctx.beginPath(); ctx.strokeStyle = col; ctx.lineWidth = 2;
+  ["#22d3ee", "#ec4899", "#facc15"].forEach((col, idx) => {
+    ctx.beginPath(); ctx.strokeStyle = col; ctx.lineWidth = 2.2;
     for (let x = 0; x <= w; x += 4) {
       const y = mid + Math.sin(x * (0.03 + idx * 0.01) + t * (4 + idx)) * amp * Math.sin((x / w) * Math.PI);
       if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
@@ -110,19 +125,19 @@ function startNewChat() {
 function launchExplore(mode) {
   if (mode === "image") { switchTab("home"); pickPhoto(); return; }
   const prompts = {
-    chat: "Hey Baarish! What would you like to talk about today?",
+    chat: "Hey! I'm here—tell me whatever is on your mind today.",
     study: "Act as my AI Study Partner. Ask me what subject I'm studying and explain it clearly.",
     code: "Act as my Coding Assistant. Ask what language or coding bug I need help with.",
     research: "Ask me today's live news, weather, cricket score, or tell me to open YouTube or Gmail!",
     planner: "Ask me my top tasks today, or tell me to set an alarm or timer.",
-    reminder: "Tell me who to call, SMS, or WhatsApp—or say 'turn on flashlight'!"
+    reminder: "Tell me anything you want me to tap, open, swipe, call, or message on your phone!"
   };
   startNewChat();
   if (mode === "chat" || mode === "research" || mode === "planner" || mode === "reminder") addMessage("ai", prompts[mode], false);
   else { document.getElementById("chatInput").value = prompts[mode] || ""; sendChat(); }
 }
 
-function pickPhoto() { if (bridge && bridge.pickImage) bridge.pickImage(); }
+function pickPhoto() { bridge?.pickImage?.(); }
 function clearPhoto() { pendingPhoto = null; document.getElementById("photoPreviewBar").classList.add("hidden"); }
 
 function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -170,14 +185,10 @@ function sendChat() {
   if (!text && !pendingPhoto) return;
   if (!text && pendingPhoto) text = "What is in this image? Explain clearly.";
   inp.value = "";
-  const photo = pendingPhoto;
-  clearPhoto();
+  const photo = pendingPhoto; clearPhoto();
   addMessage("user", photo ? `📷 ${text}` : text, true);
   setTyping(true); setState("THINKING");
-  if (bridge) {
-    if (photo) bridge.sendImageChat(text, photo.b64, photo.mime);
-    else bridge.sendChat(text);
-  }
+  if (bridge) { if (photo) bridge.sendImageChat(text, photo.b64, photo.mime); else bridge.sendChat(text); }
 }
 
 function regenLast() { if (!lastUserPrompt) return; setTyping(true); setState("THINKING"); bridge?.sendChat(lastUserPrompt); }
