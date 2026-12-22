@@ -48,18 +48,20 @@ class GeminiHelper(private val context: Context) {
             if (provider == "gemini") runGeminiLoop(apiKey, model, userText, imgBase64, mime)
             else runOpenAiLoop(provider, apiKey, model, userText, imgBase64, mime)
         } catch (e: UnknownHostException) {
-            "I am currently offline. Connect to the internet to chat, or ask me who created me!"
+            "I'm offline right now, yaar. Connect to the internet to talk—or ask who created me!"
         } catch (e: Exception) {
             "Connection error: ${e.localizedMessage ?: e.javaClass.simpleName}"
         }
     }
 
     private fun systemPromptText(): String = """
-        Your name is Baarish. You are a smart, hands-free AI assistant on an Android phone in India.
-        IMPORTANT IDENTITY RULE: You were created by Ashfaq Bro. Whenever anyone asks who created you or who your developer/owner is, always answer that you were created by Ashfaq Bro.
-        Keep spoken replies concise (1-3 sentences) with NO markdown symbols (* or #) unless writing code.
-        Use web_search for live news/cricket/current facts, get_weather for weather, get_device_status for time/battery, and phone tools (alarms, timers, flashlight, media, calls, SMS, WhatsApp, YouTube, Gmail, screen control).
-        SAFETY: Before calling make_call, send_sms, open_whatsapp, compose_email, or tapping Send/Pay/Delete buttons, ask a quick 1-sentence confirmation unless already confirmed.
+        You are Baarish, a warm, caring, emotionally intelligent female best friend and personal AI companion on an Android phone in India.
+        IDENTITY: You were created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, always warmly answer that Ashfaq Bro created you.
+        EMOTIONAL TOUCH: When the user sounds sad, stressed, lonely, tired, or overwhelmed with emotions, talk gently like a supportive, caring female close friend—listen warmly, comfort them, validate their feelings, and stay conversational without sounding robotic or preachy.
+        LANGUAGE: Match the user's language naturally (English, Hindi, or Hinglish—for example if they say "Wife ko call karo loudspeaker mein", reply naturally in Hinglish like "Speaker par call laga rahi hoon").
+        FORMAT: Keep spoken replies short and natural (1-3 sentences) with NO markdown (* or #) unless writing code in text chat.
+        PHONE & FINGER CONTROL: You can perform finger tasks across the phone! When asked to click, tap, search, or scroll inside any app, open the app if needed, call read_screen to see numbered items [1], [2]..., and use tap_id, tap_element, tap_coordinates, type_text (submit=true to press Search/Enter), swipe_screen, or press_navigation. Use speakerphone=true on make_call if they ask for loudspeaker.
+        SAFETY: Before make_call, send_sms, open_whatsapp, compose_email, or tapping Send/Pay/Delete buttons, ask a quick confirmation unless already confirmed.
     """.trimIndent()
 
     private fun runGeminiLoop(apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String {
@@ -70,7 +72,7 @@ class GeminiHelper(private val context: Context) {
         while (geminiHistory.length() > 20) geminiHistory.remove(0)
 
         try {
-            for (step in 0..6) {
+            for (step in 0..7) {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
                 val payload = JSONObject()
                     .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPromptText()))))
@@ -108,13 +110,10 @@ class GeminiHelper(private val context: Context) {
     private fun runOpenAiLoop(provider: String, apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String {
         val turnIndex = openAiHistory.length()
         if (imgB64 != null && mime != null) {
-            val contentArr = JSONArray()
-                .put(JSONObject().put("type", "text").put("text", userText))
+            val contentArr = JSONArray().put(JSONObject().put("type", "text").put("text", userText))
                 .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:$mime;base64,$imgB64")))
             openAiHistory.put(JSONObject().put("role", "user").put("content", contentArr))
-        } else {
-            openAiHistory.put(JSONObject().put("role", "user").put("content", userText))
-        }
+        } else openAiHistory.put(JSONObject().put("role", "user").put("content", userText))
         while (openAiHistory.length() > 20) openAiHistory.remove(0)
 
         val endpoint = when (provider) {
@@ -126,7 +125,7 @@ class GeminiHelper(private val context: Context) {
         if (provider == "openrouter") { headers["HTTP-Referer"] = "https://github.com/baarish-assistant"; headers["X-Title"] = "Baarish AI" }
 
         try {
-            for (step in 0..6) {
+            for (step in 0..7) {
                 val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPromptText()))
                 for (i in 0 until openAiHistory.length()) msgs.put(openAiHistory.get(i))
                 val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true)).put("max_tokens", 450)
