@@ -10,6 +10,46 @@
   <div class="bg-glow bg-glow-1"></div>
   <div class="bg-glow bg-glow-2"></div>
 
+  <!-- SHARED HOLOGRAPHIC COMPANION GIRL AVATAR -->
+  <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="holoHair" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#e0f2fe"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#a855f7"/>
+      </linearGradient>
+      <linearGradient id="holoDress" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#67e8f9"/><stop offset="55%" stop-color="#818cf8"/><stop offset="100%" stop-color="#f472b6"/>
+      </linearGradient>
+      <linearGradient id="holoSkin" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fff1f2"/><stop offset="100%" stop-color="#e0e7ff"/>
+      </linearGradient>
+    </defs>
+    <symbol id="holo-girl" viewBox="0 0 200 220">
+      <ellipse cx="100" cy="202" rx="46" ry="7" fill="rgba(56,189,248,0.35)"/>
+      <path d="M68,68 C52,92 50,136 60,152 C70,144 74,126 76,108 L124,108 C126,126 130,144 140,152 C150,136 148,92 132,68 Z" fill="url(#holoHair)" opacity="0.88"/>
+      <path d="M88,150 L85,188 M112,150 L115,188" stroke="url(#holoSkin)" stroke-width="8" stroke-linecap="round"/>
+      <path d="M81,182 L89,182 L90,196 L80,196 Z M111,182 L119,182 L120,196 L110,196 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+      <path d="M80,110 L65,136" stroke="url(#holoSkin)" stroke-width="7" stroke-linecap="round"/>
+      <g>
+        <path d="M120,110 L144,86" stroke="url(#holoSkin)" stroke-width="7" stroke-linecap="round"/>
+        <circle cx="146" cy="84" r="5" fill="#fff1f2"/>
+        <animateTransform attributeName="transform" type="rotate" values="-10 120 110;12 120 110;-10 120 110" dur="2.1s" repeatCount="indefinite"/>
+      </g>
+      <path d="M84,104 L116,104 L128,154 Q100,162 72,154 Z" fill="url(#holoDress)" stroke="#e0f2fe" stroke-width="1.6"/>
+      <path d="M80,128 Q100,134 120,128" fill="none" stroke="#facc15" stroke-width="2.4"/>
+      <polygon points="100,110 105,116 100,122 95,116" fill="#f472b6" stroke="#fff" stroke-width="1"/>
+      <rect x="95" y="94" width="10" height="12" rx="4" fill="url(#holoSkin)"/>
+      <circle cx="100" cy="73" r="24" fill="url(#holoSkin)" stroke="#bae6fd" stroke-width="1.5"/>
+      <path d="M74,72 C74,50 126,50 126,72 C120,60 110,58 100,64 C90,58 80,60 74,72 Z" fill="url(#holoHair)"/>
+      <path d="M100,48 Q106,34 114,42" fill="none" stroke="#bae6fd" stroke-width="2.8" stroke-linecap="round"/>
+      <circle cx="116" cy="57" r="3" fill="#f472b6"/>
+      <ellipse cx="90" cy="75" rx="4.2" ry="5.5" fill="#1e1b4b"/><ellipse cx="110" cy="75" rx="4.2" ry="5.5" fill="#1e1b4b"/>
+      <circle cx="89" cy="73" r="1.6" fill="#67e8f9"/><circle cx="109" cy="73" r="1.6" fill="#67e8f9"/>
+      <circle cx="91.5" cy="77" r="1" fill="#fff"/><circle cx="111.5" cy="77" r="1" fill="#fff"/>
+      <ellipse cx="83" cy="81" rx="3.5" ry="1.8" fill="#f472b6" opacity="0.55"/><ellipse cx="117" cy="81" rx="3.5" ry="1.8" fill="#f472b6" opacity="0.55"/>
+      <path d="M95,84 Q100,89 105,84" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+  </svg>
+
   <div class="app-shell">
     <header class="topbar glass">
       <div class="brand">
@@ -28,19 +68,23 @@
     <main class="main-area">
       <section id="view-home" class="view active">
         <div id="heroSection" class="hero">
-          <div class="orb-wrap" onclick="openVoiceMode()">
-            <canvas id="orbCanvas" width="240" height="240"></canvas>
+          <div class="orb-stage" onclick="openVoiceMode()">
+            <div class="crystal-orb">
+              <canvas id="orbCanvas" width="240" height="240"></canvas>
+              <svg class="holo-girl"><use href="#holo-girl"/></svg>
+            </div>
+            <div class="orb-pedestal"></div>
           </div>
-          <h1 class="hero-title">Hello, I'm Baarish.</h1>
-          <p class="hero-sub">Your personal AI companion. What can I do for you?</p>
-          <div id="homeStatusPill" class="status-chip">● Ready</div>
+          <div class="hero-copy">
+            <h1 class="hero-title">Hello, I'm Baarish.</h1>
+            <p class="hero-sub">Your personal AI companion. What can I do for you?</p>
+            <div id="homeStatusPill" class="status-chip">● Ready</div>
+          </div>
         </div>
 
         <div id="chatScroll" class="chat-scroll">
           <div id="chatMessages" class="chat-messages"></div>
-          <div id="typingIndicator" class="typing hidden">
-            <span></span><span></span><span></span>
-          </div>
+          <div id="typingIndicator" class="typing hidden"><span></span><span></span><span></span></div>
         </div>
 
         <div id="photoPreviewBar" class="glass hidden" style="display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:14px;">
@@ -70,35 +114,16 @@
       </section>
 
       <section id="view-explore" class="view">
-        <div class="section-head">
-          <h2>Explore AI</h2>
-          <span class="muted">Tap a mode to launch</span>
-        </div>
+        <div class="section-head"><h2>Explore AI</h2><span class="muted">Tap a mode</span></div>
         <div class="explore-grid">
-          <div class="explore-card glass" onclick="launchExplore('chat')">
-            <div class="ex-icon c1">💬</div><h3>AI Chat</h3><p>Fast smart conversations & Q&A</p>
-          </div>
-          <div class="explore-card glass" onclick="openVoiceMode()">
-            <div class="ex-icon c2">🎙️</div><h3>Voice Assistant</h3><p>Hands-free live Siri-style talk</p>
-          </div>
-          <div class="explore-card glass" onclick="launchExplore('study')">
-            <div class="ex-icon c3">📚</div><h3>AI Study Partner</h3><p>Simple explanations & quizzes</p>
-          </div>
-          <div class="explore-card glass" onclick="launchExplore('code')">
-            <div class="ex-icon c4">💻</div><h3>Coding Assistant</h3><p>Debug, explain & write code</p>
-          </div>
-          <div class="explore-card glass" onclick="launchExplore('image')">
-            <div class="ex-icon c5">🖼️</div><h3>Photo Vision</h3><p>Upload any photo & ask Baarish</p>
-          </div>
-          <div class="explore-card glass" onclick="launchExplore('research')">
-            <div class="ex-icon c6">🌐</div><h3>Live Web & Apps</h3><p>News, weather, YouTube & Gmail</p>
-          </div>
-          <div class="explore-card glass" onclick="launchExplore('planner')">
-            <div class="ex-icon c7">📅</div><h3>Daily Planner</h3><p>Alarms, timers & daily schedule</p>
-          </div>
-          <div class="explore-card glass" onclick="launchExplore('reminder')">
-            <div class="ex-icon c8">⏰</div><h3>Phone Actions</h3><p>Calls, SMS, WhatsApp & Torch</p>
-          </div>
+          <div class="explore-card glass" onclick="launchExplore('chat')"><div class="ex-icon">💬</div><h3>AI Chat</h3><p>Talk like a close friend</p></div>
+          <div class="explore-card glass" onclick="openVoiceMode()"><div class="ex-icon">🎙️</div><h3>Voice Companion</h3><p>Hands-free Siri-style talk</p></div>
+          <div class="explore-card glass" onclick="launchExplore('study')"><div class="ex-icon">📚</div><h3>AI Study Partner</h3><p>Simple explanations & quizzes</p></div>
+          <div class="explore-card glass" onclick="launchExplore('code')"><div class="ex-icon">💻</div><h3>Coding Assistant</h3><p>Debug, explain & write code</p></div>
+          <div class="explore-card glass" onclick="launchExplore('image')"><div class="ex-icon">🖼️</div><h3>Photo Vision</h3><p>Upload any photo & ask Baarish</p></div>
+          <div class="explore-card glass" onclick="launchExplore('research')"><div class="ex-icon">🌐</div><h3>Live Web & Apps</h3><p>News, weather, YouTube & Gmail</p></div>
+          <div class="explore-card glass" onclick="launchExplore('planner')"><div class="ex-icon">📅</div><h3>Daily Planner</h3><p>Alarms, timers & schedule</p></div>
+          <div class="explore-card glass" onclick="launchExplore('reminder')"><div class="ex-icon">🤖</div><h3>Finger Control</h3><p>Tap, swipe, call & message</p></div>
         </div>
       </section>
 
@@ -107,14 +132,13 @@
         <div class="settings-stack">
           <div class="card glass">
             <div class="row-between"><span>Light Theme</span><input id="toggleTheme" type="checkbox" onchange="toggleThemeMode(this.checked)" /></div>
-            <div class="row-between"><span>Orb & Glow Animations</span><input id="toggleAnim" type="checkbox" checked onchange="toggleAnimPref(this.checked)" /></div>
+            <div class="row-between"><span>Crystal Orb Animations</span><input id="toggleAnim" type="checkbox" checked onchange="toggleAnimPref(this.checked)" /></div>
             <div class="row-between"><span>Background "Rain / Hey Baarish"</span><input id="toggleWakeWord" type="checkbox" onchange="toggleWake()" /></div>
           </div>
-
           <div class="card glass">
             <label class="field-lbl">Speech & Recognition Language</label>
             <select id="selLang" onchange="saveVoicePrefs()">
-              <option value="en-IN">🇮🇳 English (India)</option>
+              <option value="en-IN">🇮🇳 English (India / Hinglish)</option>
               <option value="hi-IN">🇮🇳 Hindi (India)</option>
               <option value="en-US">🇺🇸 English (US)</option>
               <option value="en-GB">🇬🇧 English (UK)</option>
@@ -123,19 +147,17 @@
             <input id="rangeSpeed" type="range" min="0.7" max="1.5" step="0.05" value="1.05" oninput="updateSpeedLabel(this.value)" onchange="saveVoicePrefs()" />
             <button class="action-btn" onclick="nativeCall('openVoicePicker')">🗣️ Choose Built-In Phone Voice</button>
           </div>
-
           <div class="card glass">
-            <div class="card-title">Studio Neural Voice (ElevenLabs)</div>
-            <p class="muted small">Paste your ElevenLabs API Key & Voice ID for a realistic human or cloned voice.</p>
+            <div class="card-title">Studio Female Voice (ElevenLabs)</div>
+            <p class="muted small">Paste your ElevenLabs API Key & Voice ID for a warm, realistic female voice.</p>
             <input id="etElKey" type="password" class="txt-in" placeholder="ElevenLabs API Key (optional)" />
             <input id="etElVoice" type="text" class="txt-in" placeholder="Voice ID (default: Rachel)" />
             <button class="action-btn primary" onclick="saveElevenLabs()">✨ Save Studio Voice</button>
           </div>
-
           <div class="card glass">
-            <button class="action-btn primary" onclick="nativeCall('openConnect')">🔌 Connect / Switch AI Model</button>
-            <button class="action-btn" onclick="nativeCall('openAccessibility')">🤖 Enable Screen Control (YouTube / Gmail)</button>
-            <button class="action-btn" onclick="nativeCall('openPermissions')">🔧 Fix Lock / Battery / SMS</button>
+            <button class="action-btn primary" onclick="nativeCall('openConnect')">🔌 Connect Google AI / ChatGPT / OpenRouter</button>
+            <button class="action-btn" onclick="nativeCall('openAccessibility')">🤖 Enable Finger Control (Accessibility)</button>
+            <button class="action-btn" onclick="nativeCall('openPermissions')">🔧 Fix Lock-Screen / Battery / SMS</button>
           </div>
         </div>
       </section>
@@ -163,36 +185,24 @@
     </main>
 
     <nav class="bottom-nav glass">
-      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-        <span>Home</span>
-      </button>
-      <button class="nav-btn" data-tab="new" onclick="startNewChat()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-        <span>New</span>
-      </button>
-      <button class="nav-btn" data-tab="history" onclick="switchTab('history')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-        <span>History</span>
-      </button>
-      <button class="nav-btn" data-tab="explore" onclick="switchTab('explore')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-        <span>Explore</span>
-      </button>
-      <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.65 0-1.25.4-1.51 1Z"/></svg>
-        <span>Settings</span>
-      </button>
-      <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        <span>Profile</span>
-      </button>
+      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></button>
+      <button class="nav-btn" data-tab="new" onclick="startNewChat()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span>New</span></button>
+      <button class="nav-btn" data-tab="history" onclick="switchTab('history')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>History</span></button>
+      <button class="nav-btn" data-tab="explore" onclick="switchTab('explore')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Explore</span></button>
+      <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.65 0-1.25.4-1.51 1Z"/></svg><span>Settings</span></button>
+      <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Profile</span></button>
     </nav>
   </div>
 
   <div id="voiceOverlay" class="voice-overlay hidden">
     <div id="voiceStateLabel" class="voice-badge">Listening...</div>
-    <canvas id="voiceOrbCanvas" width="300" height="300"></canvas>
+    <div class="orb-stage voice-stage">
+      <div class="crystal-orb voice-orb">
+        <canvas id="voiceOrbCanvas" width="300" height="300"></canvas>
+        <svg class="holo-girl"><use href="#holo-girl"/></svg>
+      </div>
+      <div class="orb-pedestal voice-pedestal"></div>
+    </div>
     <canvas id="waveCanvas" width="320" height="64"></canvas>
     <div id="voiceLiveText" class="voice-live-text">Speak naturally...</div>
     <div class="voice-controls">
