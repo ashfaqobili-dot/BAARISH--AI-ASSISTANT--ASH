@@ -65,11 +65,12 @@ class PhoneTools(private val context: Context) {
             put(t("open_app", "Open any installed app like YouTube, Gmail, Chrome, Instagram, Spotify, Settings.", listOf("app_name" to "App name"), listOf("app_name")))
             put(t("open_youtube", "Open YouTube and search for a video or song.", listOf("query" to "Search query"), listOf("query")))
             put(t("compose_email", "Open email app to compose an email.", listOf("to_email" to "Recipient", "subject" to "Subject", "body" to "Body"), listOf("to_email", "subject", "body")))
-            put(t("read_screen", "Read visible text, buttons, and inputs on current screen.", emptyList(), emptyList()))
+            put(t("read_screen", "Read numbered buttons, icons, switches, inputs, and text with (x%,y%) positions on screen.", emptyList(), emptyList()))
+            put(t("tap_id", "Click an item by its [number] from read_screen (works on icons without text too!).", listOf("id" to "Number ID from read_screen"), listOf("id"), mapOf("id" to "integer")))
             put(t("tap_element", "Tap a button or item on screen matching text.", listOf("text" to "Visible text"), listOf("text")))
-            put(t("tap_coordinates", "Tap screen by percentage coordinates (0-100) when a button has no text.", listOf("x_percent" to "Left to right 1-99", "y_percent" to "Top to bottom 1-99"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number")))
+            put(t("tap_coordinates", "Tap, long_press, or double_tap at screen percentage (1-99).", listOf("x_percent" to "Left-right 1-99", "y_percent" to "Top-bottom 1-99", "long_press" to "true to hold", "double_tap" to "true to double tap"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
             put(t("swipe_screen", "Perform a real finger swipe gesture: up, down, left, right.", listOf("direction" to "up, down, left, or right"), listOf("direction")))
-            put(t("type_text", "Type text into an input/search box on screen.", listOf("text" to "Text", "field_hint" to "Optional hint"), listOf("text")))
+            put(t("type_text", "Type text into an input/search box on screen and optionally press Enter/Search.", listOf("text" to "Text", "field_hint" to "Optional hint", "submit" to "true to press Enter/Search"), listOf("text"), mapOf("submit" to "boolean")))
             put(t("scroll_screen", "Scroll current screen up or down.", listOf("direction" to "up or down"), listOf("direction")))
             put(t("press_navigation", "System action: back, home, recents, notifications, quick_settings, screenshot.", listOf("action" to "Action name"), listOf("action")))
             put(t("make_call", "Call a contact by name. Set speakerphone=true if user asks for loudspeaker/speaker.", listOf("contact_name" to "Contact name", "speakerphone" to "true for loudspeaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
@@ -106,7 +107,7 @@ class PhoneTools(private val context: Context) {
                     val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
                     val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return "No flashlight found."
                     cm.setTorchMode(id, on); if (on) "Flashlight on." else "Flashlight off."
-                } catch (e: Exception) { "Could not toggle flashlight." }
+                } catch (_: Exception) { "Could not toggle flashlight." }
             }
             "media_control" -> {
                 val code = when (args.optString("action").lowercase()) {
@@ -131,6 +132,12 @@ class PhoneTools(private val context: Context) {
                 "Opened email compose window."
             }
             "read_screen" -> acc?.readScreenSummary() ?: "Screen Control (Accessibility) is OFF. Enable it in Settings."
+            "tap_id" -> {
+                if (acc == null) return "Screen Control (Accessibility) is OFF."
+                val id = args.optInt("id", -1)
+                if (acc.tapById(id)) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped item #$id." }
+                else "Item #$id not found. Call read_screen first."
+            }
             "tap_element" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
                 if (acc.tapByText(args.optString("text"))) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped '${args.optString("text")}'." }
@@ -138,15 +145,14 @@ class PhoneTools(private val context: Context) {
             }
             "tap_coordinates" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
-                if (acc.tapPercent(args.optDouble("x_percent", 50.0).toFloat(), args.optDouble("y_percent", 50.0).toFloat())) {
-                    try { Thread.sleep(700) } catch (_: Exception) {}; "Tapped screen."
-                } else "Tap failed."
+                val ok = acc.tapPercent(args.optDouble("x_percent", 50.0).toFloat(), args.optDouble("y_percent", 50.0).toFloat(), args.optBoolean("long_press", false), args.optBoolean("double_tap", false))
+                if (ok) { try { Thread.sleep(700) } catch (_: Exception) {}; "Done." } else "Touch gesture failed."
             }
             "swipe_screen" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
                 if (acc.swipeGesture(args.optString("direction", "up"))) { try { Thread.sleep(600) } catch (_: Exception) {}; "Swiped." } else "Swipe failed."
             }
-            "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", "")) == true) "Typed text." else "No input field found."
+            "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", ""), args.optBoolean("submit", false)) == true) "Typed text." else "No input field found."
             "scroll_screen" -> if (acc?.scrollScreen(args.optString("direction", "down")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Scrolled." } else "Could not scroll."
             "press_navigation" -> { if (acc == null) return "Screen Control is OFF."; acc.pressNav(args.optString("action", "back")); "Done." }
             "make_call", "send_sms", "open_whatsapp" -> contactTool(name, args)
@@ -163,10 +169,7 @@ class PhoneTools(private val context: Context) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val spk = am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
                     if (spk != null) am.setCommunicationDevice(spk)
-                } else {
-                    @Suppress("DEPRECATION")
-                    am.isSpeakerphoneOn = true
-                }
+                } else { @Suppress("DEPRECATION"); am.isSpeakerphoneOn = true }
             } catch (_: Exception) {}
         }.start()
     }
@@ -175,8 +178,7 @@ class PhoneTools(private val context: Context) {
         if (provider == "gemini" && apiKey.isNotEmpty()) {
             try {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$apiKey")
-                val payload = JSONObject()
-                    .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", "Search and summarize concisely: $query")))))
+                val payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", "Search and summarize concisely: $query")))))
                     .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
                 val c = (url.openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); connectTimeout = 8000; readTimeout = 15000; doOutput = true }
                 OutputStreamWriter(c.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
@@ -188,11 +190,9 @@ class PhoneTools(private val context: Context) {
             } catch (_: Exception) {}
         }
         try {
-            val ddg = httpGet("https://api.duckduckgo.com/?q=${Uri.encode(query)}&format=json&no_html=1&skip_disambig=1")
-            val abs = JSONObject(ddg).optString("AbstractText", "")
+            val abs = JSONObject(httpGet("https://api.duckduckgo.com/?q=${Uri.encode(query)}&format=json&no_html=1&skip_disambig=1")).optString("AbstractText", "")
             if (abs.isNotEmpty()) return abs
-            val wiki = httpGet("https://en.wikipedia.org/api/rest_v1/page/summary/${Uri.encode(query.replace(" ", "_"))}")
-            val ext = JSONObject(wiki).optString("extract", "")
+            val ext = JSONObject(httpGet("https://en.wikipedia.org/api/rest_v1/page/summary/${Uri.encode(query.replace(" ", "_"))}")).optString("extract", "")
             if (ext.isNotEmpty()) return ext
         } catch (_: Exception) {}
         return "No live web snippet found for '$query'."
@@ -202,8 +202,7 @@ class PhoneTools(private val context: Context) {
         return try {
             val geo = JSONObject(httpGet("https://geocoding-api.open-meteo.com/v1/search?name=${Uri.encode(city)}&count=1"))
             val loc = geo.optJSONArray("results")?.optJSONObject(0) ?: return "City '$city' not found."
-            val lat = loc.getDouble("latitude"); val lon = loc.getDouble("longitude")
-            val w = JSONObject(httpGet("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"))
+            val w = JSONObject(httpGet("https://api.open-meteo.com/v1/forecast?latitude=${loc.getDouble("latitude")}&longitude=${loc.getDouble("longitude")}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"))
             val cur = w.getJSONObject("current")
             val desc = when (cur.optInt("weather_code", 0)) {
                 0 -> "Clear sky"; in 1..3 -> "Partly cloudy"; 45, 48 -> "Foggy"; in 51..67 -> "Rain/Drizzle"
@@ -261,10 +260,4 @@ class PhoneTools(private val context: Context) {
                 } catch (_: Exception) { "Could not send SMS. Enable Allow restricted settings for Baarish." }
             }
             else -> {
-                var d = num.replace(Regex("[^0-9+]"), "").removePrefix("+")
-                if (d.length == 10) d = "91$d" else if (d.startsWith("0") && d.length == 11) d = "91" + d.substring(1)
-                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$d&text=${Uri.encode(msg)}"))); "Opened WhatsApp for $mName."
-            }
-        }
-    }
-}
+ 
