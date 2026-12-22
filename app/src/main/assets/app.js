@@ -39,7 +39,6 @@ function renderOrb(canvasId) {
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
 
-  // Soft hologram aura behind girl
   const aura = ctx.createRadialGradient(cx, cy, R * 0.08, cx, cy, R * 1.1);
   aura.addColorStop(0, `rgba(${ringCols[0]}, 0.42)`);
   aura.addColorStop(0.55, `rgba(${ringCols[1]}, 0.20)`);
@@ -47,7 +46,6 @@ function renderOrb(canvasId) {
   ctx.fillStyle = aura;
   ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, Math.PI * 2); ctx.fill();
 
-  // Orbiting cyan, pink & gold energy ribbons
   const tilts = [-0.45, 0.52, -0.08];
   for (let r = 0; r < 3; r++) {
     ctx.save();
@@ -62,7 +60,6 @@ function renderOrb(canvasId) {
     ctx.restore();
   }
 
-  // Sparkles & floating light particles
   for (const s of sparkles) {
     const a = s.angle + t * s.speed * spd;
     const x = cx + Math.cos(a) * R * s.radius;
@@ -241,11 +238,19 @@ function toggleWake() { bridge?.toggleWakeService(); setTimeout(syncNativeState,
 function toggleThemeMode(l) { document.body.classList.toggle("light-theme", l); localStorage.setItem("baarish_theme", l ? "light" : "dark"); }
 function toggleAnimPref(on) { animEnabled = on; document.body.classList.toggle("no-anim", !on); localStorage.setItem("baarish_anim", on ? "1" : "0"); }
 function updateSpeedLabel(v) { document.getElementById("speedVal").textContent = `${v}x`; }
-function saveVoicePrefs() {
-  bridge?.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value),
-    document.getElementById("etElKey").value.trim(), document.getElementById("etElVoice").value.trim());
+
+function pickGender(g) {
+  bridge?.setVoiceGender?.(g);
+  updateGenderButtons(g);
+  showToast(g === "male" ? "Male (Jarvis) active!" : "Female (Baarish) active!");
 }
-function saveElevenLabs() { saveVoicePrefs(); showToast("Studio voice saved"); }
+function updateGenderButtons(g) {
+  document.getElementById("btnVoiceFemale")?.classList.toggle("primary", g !== "male");
+  document.getElementById("btnVoiceMale")?.classList.toggle("primary", g === "male");
+}
+function saveVoicePrefs() {
+  bridge?.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value));
+}
 function saveUserName() { localStorage.setItem("baarish_user", document.getElementById("etUserName").value.trim()); showToast("Profile saved"); }
 function nativeCall(fn) { if (bridge && typeof bridge[fn] === "function") bridge[fn](); }
 
@@ -258,7 +263,7 @@ function syncNativeState() {
     document.getElementById("toggleWakeWord").checked = !!st.wakeOn;
     document.getElementById("selLang").value = st.lang || "en-IN";
     document.getElementById("rangeSpeed").value = st.speed || 1.05; updateSpeedLabel(st.speed || 1.05);
-    document.getElementById("etElKey").value = st.elKey || ""; document.getElementById("etElVoice").value = st.elVoice || "";
+    updateGenderButtons(st.voiceGender || "female");
     document.getElementById("profProvider").textContent = `${st.provider || "gemini"} (${st.model || ""})`;
     document.getElementById("profWakeDebug").textContent = st.lastHeard || "Waiting...";
   } catch (_) {}
