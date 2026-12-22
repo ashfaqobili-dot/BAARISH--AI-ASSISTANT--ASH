@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
@@ -15,6 +16,8 @@ class BaarishAccessibilityService : AccessibilityService() {
         @Volatile var instance: BaarishAccessibilityService? = null
     }
 
+    private val interactiveCenters = mutableListOf<Pair<Int, Int>>()
+
     override fun onServiceConnected() { super.onServiceConnected(); instance = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
@@ -22,27 +25,56 @@ class BaarishAccessibilityService : AccessibilityService() {
 
     fun readScreenSummary(): String {
         val root = rootInActiveWindow ?: return "Cannot read screen right now."
-        val items = LinkedHashSet<String>()
-        collectNodes(root, items)
-        if (items.isEmpty()) return "Screen appears empty."
-        val res = items.joinToString("\n")
-        return if (res.length > 2600) res.substring(0, 2600) + "\n...(truncated)" else res
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.coerceAtLeast(1); val h = dm.heightPixels.coerceAtLeast(1)
+        val lines = mutableListOf<String>()
+        val seen = HashSet<String>()
+        interactiveCenters.clear()
+        collectNodes(root, w, h, lines, seen)
+        if (lines.isEmpty()) return "Screen appears empty."
+        val res = lines.joinToString("\n")
+        return if (res.length > 2800) res.substring(0, 2800) + "\n...(truncated)" else res
     }
 
-    private fun collectNodes(node: AccessibilityNodeInfo?, out: LinkedHashSet<String>) {
-        if (node == null || out.size >= 75) return
-        val label = node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            ?: node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            ?: node.hintText?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-        if (node.isEditable) out.add("[INPUT: ${label ?: "text field"}]")
-        else if (label != null) out.add(if (isClickableChain(node)) "[BTN: $label]" else label)
-        for (i in 0 until node.childCount) collectNodes(node.getChild(i), out)
+    private fun collectNodes(n: AccessibilityNodeInfo?, w: Int, h: Int, out: MutableList<String>, seen: HashSet<String>) {
+        if (n == null || out.size >= 70) return
+        val label = n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: n.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: n.hintText?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val r = Rect(); n.getBoundsInScreen(r)
+        val xp = ((r.centerX() * 100f) / w).toInt().coerceIn(1, 99)
+        val yp = ((r.centerY() * 100f) / h).toInt().coerceIn(1, 99)
+        val clickable = n.isClickable || isClickableChain(n)
+
+        if (n.isEditable && r.width() > 10 && r.height() > 10) {
+            interactiveCenters.add(r.centerX() to r.centerY())
+            val id = interactiveCenters.size
+            out.add("[$id] INPUT \"${label ?: "text box"}\" @($xp%,$yp%)")
+        } else if (clickable && r.width() > 12 && r.height() > 12 && r.centerX() in 0..w && r.centerY() in 0..h) {
+            val state = if (n.isCheckable) (if (n.isChecked) " [ON]" else " [OFF]") else ""
+            val key = "${label ?: "ICON"}@$xp,$yp"
+            if (seen.add(key)) {
+                interactiveCenters.add(r.centerX() to r.centerY())
+                val id = interactiveCenters.size
+                out.add("[$id] ${if (label != null) "BTN \"$label\"$state" else "ICON$state"} @($xp%,$yp%)")
+            }
+        } else if (label != null && seen.add("TXT:$label")) {
+            out.add(label)
+        }
+        for (i in 0 until n.childCount) collectNodes(n.getChild(i), w, h, out, seen)
     }
 
     private fun isClickableChain(node: AccessibilityNodeInfo): Boolean {
         var cur: AccessibilityNodeInfo? = node; var d = 0
-        while (cur != null && d < 4) { if (cur.isClickable) return true; cur = cur.parent; d++ }
+        while (cur != null && d < 3) { if (cur.isClickable) return true; cur = cur.parent; d++ }
         return false
+    }
+
+    fun tapById(id: Int): Boolean {
+        val idx = id - 1
+        if (idx !in interactiveCenters.indices) return false
+        val (px, py) = interactiveCenters[idx]
+        return tapPixel(px.toFloat(), py.toFloat(), 60L)
     }
 
     fun tapByText(query: String): Boolean {
@@ -56,6 +88,8 @@ class BaarishAccessibilityService : AccessibilityService() {
                 if (cur.isClickable && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
                 cur = cur.parent; d++
             }
+            val r = Rect(); node.getBoundsInScreen(r)
+            if (r.width() > 4 && r.height() > 4) return tapPixel(r.centerX().toFloat(), r.centerY().toFloat(), 60L)
         }
         return false
     }
@@ -67,7 +101,7 @@ class BaarishAccessibilityService : AccessibilityService() {
         for (i in 0 until n.childCount) findNodes(n.getChild(i), q, exact, part)
     }
 
-    fun typeText(text: String, fieldHint: String?): Boolean {
+    fun typeText(text: String, fieldHint: String?, submit: Boolean = false): Boolean {
         val root = rootInActiveWindow ?: return false
         val edits = mutableListOf<AccessibilityNodeInfo>()
         findEditables(root, edits)
@@ -76,8 +110,16 @@ class BaarishAccessibilityService : AccessibilityService() {
         val target = (if (h.isNotEmpty()) edits.firstOrNull {
             it.hintText?.toString()?.lowercase()?.contains(h) == true || it.text?.toString()?.lowercase()?.contains(h) == true || it.contentDescription?.toString()?.lowercase()?.contains(h) == true
         } else null) ?: edits.firstOrNull { it.isFocused } ?: edits.first()
+
+        val r = Rect(); target.getBoundsInScreen(r)
+        if (r.width() > 4 && r.height() > 4) tapPixel(r.centerX().toFloat(), r.centerY().toFloat(), 40L)
         target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        return target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
+        val ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
+        if (ok && submit && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try { Thread.sleep(250) } catch (_: Exception) {}
+            target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        }
+        return ok
     }
 
     private fun findEditables(n: AccessibilityNodeInfo?, out: MutableList<AccessibilityNodeInfo>) {
@@ -109,20 +151,29 @@ class BaarishAccessibilityService : AccessibilityService() {
         val cx = w * 0.5f; val cy = h * 0.5f
         val path = Path()
         when (direction.lowercase()) {
-            "down" -> { path.moveTo(cx, h * 0.30f); path.lineTo(cx, h * 0.75f) }
+            "down" -> { path.moveTo(cx, h * 0.30f); path.lineTo(cx, h * 0.78f) }
             "left" -> { path.moveTo(w * 0.85f, cy); path.lineTo(w * 0.15f, cy) }
             "right" -> { path.moveTo(w * 0.15f, cy); path.lineTo(w * 0.85f, cy) }
-            else -> { path.moveTo(cx, h * 0.75f); path.lineTo(cx, h * 0.25f) } // swipe up (scroll down / next reel)
+            else -> { path.moveTo(cx, h * 0.78f); path.lineTo(cx, h * 0.24f) }
         }
         return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, 320L)).build(), null, null)
     }
 
-    fun tapPercent(xPercent: Float, yPercent: Float): Boolean {
+    fun tapPercent(xPercent: Float, yPercent: Float, longPress: Boolean = false, doubleTap: Boolean = false): Boolean {
         val dm = resources.displayMetrics
         val x = (xPercent.coerceIn(1f, 99f) / 100f) * dm.widthPixels
         val y = (yPercent.coerceIn(1f, 99f) / 100f) * dm.heightPixels
+        if (doubleTap) {
+            tapPixel(x, y, 45L)
+            try { Thread.sleep(100) } catch (_: Exception) {}
+            return tapPixel(x, y, 45L)
+        }
+        return tapPixel(x, y, if (longPress) 750L else 60L)
+    }
+
+    private fun tapPixel(x: Float, y: Float, durationMs: Long): Boolean {
         val path = Path().apply { moveTo(x, y) }
-        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, 60L)).build(), null, null)
+        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs)).build(), null, null)
     }
 
     fun pressNav(action: String): Boolean {
