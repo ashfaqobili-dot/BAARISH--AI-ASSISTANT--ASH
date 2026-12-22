@@ -37,21 +37,36 @@ class PhoneTools(private val context: Context) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         mh.post {
             val launcher = BaarishAccessibilityService.instance ?: context
-            try { launcher.startActivity(intent) } catch (_: Exception) {
-                try { context.startActivity(intent) } catch (_: Exception) {}
+            try {
+                launcher.startActivity(intent)
+            } catch (_: Exception) {
+                try {
+                    context.startActivity(intent)
+                } catch (_: Exception) {}
             }
         }
     }
 
     fun buildToolSpecs(openAi: Boolean): JSONArray {
-        fun t(name: String, desc: String, props: List<Pair<String, String>>, req: List<String>, types: Map<String, String> = emptyMap()): JSONObject {
+        fun t(
+            name: String,
+            desc: String,
+            props: List<Pair<String, String>>,
+            req: List<String>,
+            types: Map<String, String> = emptyMap()
+        ): JSONObject {
             val po = JSONObject()
             props.forEach { (k, d) ->
                 val rt = types[k] ?: "string"
                 po.put(k, JSONObject().put("type", if (openAi) rt.lowercase() else rt.uppercase()).put("description", d))
             }
-            val fn = JSONObject().put("name", name).put("description", desc).put("parameters", JSONObject()
-                .put("type", if (openAi) "object" else "OBJECT").put("properties", po).put("required", JSONArray(req)))
+            val fn = JSONObject().put("name", name).put("description", desc).put(
+                "parameters",
+                JSONObject()
+                    .put("type", if (openAi) "object" else "OBJECT")
+                    .put("properties", po)
+                    .put("required", JSONArray(req))
+            )
             return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
         }
         return JSONArray().apply {
@@ -88,9 +103,11 @@ class PhoneTools(private val context: Context) {
                 if (digits.isEmpty()) return "No valid phone number found."
                 val callNow = args.optBoolean("call_now", false)
                 if (callNow && ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-                    safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$digits"))); "Calling $digits now."
+                    safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$digits")))
+                    "Calling $digits now."
                 } else {
-                    safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))); "Opened dialing pad with $digits."
+                    safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits")))
+                    "Opened dialing pad with $digits."
                 }
             }
             "web_search" -> runWebSearch(args.optString("query"), provider, apiKey)
@@ -98,41 +115,63 @@ class PhoneTools(private val context: Context) {
             "get_device_status" -> {
                 val now = SimpleDateFormat("EEEE, dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
                 val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-                "Current time: $now. Battery: ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%${if (bm.isCharging) " (charging)" else ""}."
+                "Current time: $now. Battery: ${bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}\%${if (bm.isCharging) " (charging)" else ""}."
             }
             "set_alarm" -> {
-                val h = args.optInt("hour", 7).coerceIn(0, 23); val m = args.optInt("minute", 0).coerceIn(0, 59)
-                safeStart(Intent(AlarmClock.ACTION_SET_ALARM).apply { putExtra(AlarmClock.EXTRA_HOUR, h); putExtra(AlarmClock.EXTRA_MINUTES, m); putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish Alarm")); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
+                val h = args.optInt("hour", 7).coerceIn(0, 23)
+                val m = args.optInt("minute", 0).coerceIn(0, 59)
+                safeStart(Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(AlarmClock.EXTRA_HOUR, h)
+                    putExtra(AlarmClock.EXTRA_MINUTES, m)
+                    putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish Alarm"))
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                })
                 String.format(Locale.US, "Alarm set for %02d:%02d.", h, m)
             }
             "set_timer" -> {
                 val sec = args.optInt("seconds", 60).coerceAtLeast(1)
-                safeStart(Intent(AlarmClock.ACTION_SET_TIMER).apply { putExtra(AlarmClock.EXTRA_LENGTH, sec); putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish Timer")); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
+                safeStart(Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                    putExtra(AlarmClock.EXTRA_LENGTH, sec)
+                    putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish Timer"))
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                })
                 "Timer set for $sec seconds."
             }
             "toggle_flashlight" -> {
                 val on = args.optBoolean("turn_on", true)
                 try {
                     val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-                    val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return "No flashlight found."
-                    cm.setTorchMode(id, on); if (on) "Flashlight on." else "Flashlight off."
-                } catch (_: Exception) { "Could not toggle flashlight." }
+                    val id = cm.cameraIdList.firstOrNull {
+                        cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                    } ?: return "No flashlight found."
+                    cm.setTorchMode(id, on)
+                    if (on) "Flashlight on." else "Flashlight off."
+                } catch (_: Exception) {
+                    "Could not toggle flashlight."
+                }
             }
             "media_control" -> {
                 val code = when (args.optString("action").lowercase()) {
-                    "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-                    "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE; else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                    "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+                    "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                    else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
                 }
                 val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)); "Done."
+                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                "Done."
             }
             "open_app" -> launchApp(args.optString("app_name"))
             "open_youtube" -> {
                 val q = args.optString("query")
-                val yt = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).apply { setPackage("com.google.android.youtube") }
+                val yt = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).apply {
+                    setPackage("com.google.android.youtube")
+                }
                 if (context.packageManager.resolveActivity(yt, 0) != null) safeStart(yt)
                 else safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")))
-                try { Thread.sleep(1000) } catch (_: Exception) {}; "Opened YouTube search for '$q'."
+                try { Thread.sleep(1000) } catch (_: Exception) {}
+                "Opened YouTube search for '$q'."
             }
             "compose_email" -> {
                 safeStart(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(args.optString("to_email"))}?subject=${Uri.encode(args.optString("subject"))}&body=${Uri.encode(args.optString("body"))}")))
@@ -142,22 +181,39 @@ class PhoneTools(private val context: Context) {
             "tap_id" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
                 val id = args.optInt("id", -1)
-                if (acc.tapById(id)) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped item #$id." } else "Item #$id not found."
+                if (acc.tapById(id)) {
+                    try { Thread.sleep(750) } catch (_: Exception) {}
+                    "Tapped item #$id."
+                } else "Item #$id not found."
             }
             "tap_element" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
-                if (acc.tapByText(args.optString("text"))) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped '${args.optString("text")}'." } else "Could not find '${args.optString("text")}'."
+                if (acc.tapByText(args.optString("text"))) {
+                    try { Thread.sleep(800) } catch (_: Exception) {}
+                    "Tapped '${args.optString("text")}'."
+                } else "Could not find '${args.optString("text")}'."
             }
             "tap_coordinates" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
                 if (acc.tapPercent(args.optDouble("x_percent", 50.0).toFloat(), args.optDouble("y_percent", 50.0).toFloat(), args.optBoolean("long_press", false), args.optBoolean("double_tap", false))) {
-                    try { Thread.sleep(700) } catch (_: Exception) {}; "Done."
+                    try { Thread.sleep(700) } catch (_: Exception) {}
+                    "Done."
                 } else "Touch failed."
             }
-            "swipe_screen" -> if (acc?.swipeGesture(args.optString("direction", "up")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Swiped." } else "Swipe failed."
+            "swipe_screen" -> if (acc?.swipeGesture(args.optString("direction", "up")) == true) {
+                try { Thread.sleep(600) } catch (_: Exception) {}
+                "Swiped."
+            } else "Swipe failed."
             "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", ""), args.optBoolean("submit", false)) == true) "Typed text." else "No input field found."
-            "scroll_screen" -> if (acc?.scrollScreen(args.optString("direction", "down")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Scrolled." } else "Could not scroll."
-            "press_navigation" -> { if (acc == null) return "Screen Control is OFF."; acc.pressNav(args.optString("action", "back")); "Done." }
+            "scroll_screen" -> if (acc?.scrollScreen(args.optString("direction", "down")) == true) {
+                try { Thread.sleep(600) } catch (_: Exception) {}
+                "Scrolled."
+            } else "Could not scroll."
+            "press_navigation" -> {
+                if (acc == null) return "Screen Control is OFF."
+                acc.pressNav(args.optString("action", "back"))
+                "Done."
+            }
             "make_call", "send_sms", "open_whatsapp" -> contactTool(name, args)
             else -> "Unknown tool."
         }
@@ -169,8 +225,12 @@ class PhoneTools(private val context: Context) {
         if ((q.contains("dial") || q.contains("pad") || q.contains("type")) && rawDigits.length >= 6) {
             return execute("dial_number", JSONObject().put("phone_number", rawDigits).put("call_now", false), "", "")
         }
-        if (q.contains("flashlight") || q.contains("torch")) return execute("toggle_flashlight", JSONObject().put("turn_on", !q.contains("off")), "", "")
-        if ((q.contains("time") || q.contains("battery") || q.contains("date")) && q.length < 45) return execute("get_device_status", JSONObject(), "", "")
+        if (q.contains("flashlight") || q.contains("torch")) {
+            return execute("toggle_flashlight", JSONObject().put("turn_on", !q.contains("off")), "", "")
+        }
+        if ((q.contains("time") || q.contains("battery") || q.contains("date")) && q.length < 45) {
+            return execute("get_device_status", JSONObject(), "", "")
+        }
         if (q.contains("weather") && q.contains(" in ")) {
             val city = q.substringAfter(" in ").trim(' ', '?', '.', '!').split(" ").take(2).joinToString(" ")
             if (city.isNotEmpty()) return fetchWeather(city)
@@ -188,14 +248,18 @@ class PhoneTools(private val context: Context) {
         }
         if (q.contains("next song") || q.contains("next track")) return execute("media_control", JSONObject().put("action", "next"), "", "")
         if (q.contains("pause music") || q.contains("pause song")) return execute("media_control", JSONObject().put("action", "pause"), "", "")
-        if (q.startsWith("open ")) { val res = launchApp(q.removePrefix("open ").trim()); if (!res.contains("not found")) return res }
+        if (q.startsWith("open ")) {
+            val res = launchApp(q.removePrefix("open ").trim())
+            if (!res.contains("not found", ignoreCase = true)) return res
+        }
         return quickFreeLookup(rawText)
     }
 
     fun openGoogleSearch(query: String): String {
         val url = "https://www.google.com/search?q=${Uri.encode(query)}"
         val gApp = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { setPackage("com.google.android.googlequicksearchbox") }
-        if (context.packageManager.resolveActivity(gApp, 0) != null) safeStart(gApp) else safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        if (context.packageManager.resolveActivity(gApp, 0) != null) safeStart(gApp)
+        else safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         return "The AI servers are busy right now, so I searched Google for you!"
     }
 
@@ -215,10 +279,17 @@ class PhoneTools(private val context: Context) {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$apiKey")
                 val payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", "Search and summarize concisely: $query")))))
                     .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
-                val c = (url.openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); connectTimeout = 8000; readTimeout = 15000; doOutput = true }
+                val c = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json")
+                    connectTimeout = 8000
+                    readTimeout = 15000
+                    doOutput = true
+                }
                 OutputStreamWriter(c.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
                 if (c.responseCode in 200..299) {
-                    val txt = BufferedReader(InputStreamReader(c.inputStream)).use { it.readText() }; c.disconnect()
+                    val txt = BufferedReader(InputStreamReader(c.inputStream)).use { it.readText() }
+                    c.disconnect()
                     val ans = JSONObject(txt).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text", "") ?: ""
                     if (ans.isNotEmpty()) return ans
                 } else c.disconnect()
@@ -228,7 +299,9 @@ class PhoneTools(private val context: Context) {
     }
 
     @Suppress("DEPRECATION")
-    private fun setLegacySpeaker(am: AudioManager) { am.isSpeakerphoneOn = true }
+    private fun setLegacySpeaker(am: AudioManager) {
+        am.isSpeakerphoneOn = true
+    }
 
     @Suppress("DEPRECATION")
     private fun getLegacySms(): SmsManager = SmsManager.getDefault()
@@ -240,7 +313,9 @@ class PhoneTools(private val context: Context) {
                 val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 am.mode = AudioManager.MODE_IN_COMMUNICATION
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let { am.setCommunicationDevice(it) }
+                    am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let {
+                        am.setCommunicationDevice(it)
+                    }
                 } else setLegacySpeaker(am)
             } catch (_: Exception) {}
         }.start()
@@ -251,18 +326,6 @@ class PhoneTools(private val context: Context) {
             val geo = JSONObject(httpGet("https://geocoding-api.open-meteo.com/v1/search?name=${Uri.encode(city)}&count=1"))
             val loc = geo.optJSONArray("results")?.optJSONObject(0) ?: return "City '$city' not found."
             val cur = JSONObject(httpGet("https://api.open-meteo.com/v1/forecast?latitude=${loc.getDouble("latitude")}&longitude=${loc.getDouble("longitude")}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m")).getJSONObject("current")
-            val desc = when (cur.optInt("weather_code", 0)) { 0 -> "Clear sky"; in 1..3 -> "Partly cloudy"; 45, 48 -> "Foggy"; in 51..67 -> "Rain"; in 71..77 -> "Snow"; in 80..82 -> "Showers"; in 95..99 -> "Storm"; else -> "Cloudy" }
-            "Weather in ${loc.optString("name", city)}: ${cur.optDouble("temperature_2m")}°C, $desc, humidity ${cur.optInt("relative_humidity_2m")}%, wind ${cur.optDouble("wind_speed_10m")} km/h."
-        } catch (_: Exception) { "Could not fetch weather right now." }
-    }
-
-    private fun httpGet(urlStr: String): String {
-        val c = (URL(urlStr).openConnection() as HttpURLConnection).apply { connectTimeout = 8000; readTimeout = 10000; setRequestProperty("User-Agent", "BaarishAI/1.0") }
-        return BufferedReader(InputStreamReader(c.inputStream)).use { it.readText() }.also { c.disconnect() }
-    }
-
-    private fun launchApp(query: String): String {
-        val q = when (query.trim().lowercase()) { "yt" -> "youtube"; "mail", "mails", "email" -> "gmail"; else -> query.trim().lowercase() }
-        val pm = context.packageManager
-        val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == q } ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase()
+            val desc = when (cur.optInt("weather_code", 0)) {
+                0 -> "Clear sky"
+               
