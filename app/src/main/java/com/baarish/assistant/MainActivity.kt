@@ -225,21 +225,6 @@ class MainActivity : AppCompatActivity() {
         mainHandler.postDelayed({ callJs("window.onNativeStateSync && window.onNativeStateSync()") }, 350)
     }
 
-    private fun showVoicePickerDialog() {
-        val voices = voiceEngine.getAvailableVoices()
-        if (voices.isEmpty()) { Toast.makeText(this, "No extra voices found.", Toast.LENGTH_SHORT).show(); return }
-        val savedName = prefs.getString("tts_voice_name", "")
-        var idx = voices.indexOfFirst { it.name == savedName }.coerceAtLeast(0)
-        val labels = voices.mapIndexed { i, v ->
-            val tag = when { v.locale.language == "hi" -> "🇮🇳 Hindi"; v.locale.country == "IN" -> "🇮🇳 Indian English"; v.locale.country == "GB" -> "🇬🇧 UK English"; else -> "🇺🇸 US English" }
-            "$tag • Voice ${i + 1}${if (v.isNetworkConnectionRequired) " (HD)" else ""}"
-        }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Tap a Voice to Preview")
-            .setSingleChoiceItems(labels, idx) { _, which -> idx = which; voiceEngine.previewAndroidVoice(voices[which]) }
-            .setPositiveButton("Use This Voice") { _, _ -> prefs.edit().putString("tts_voice_name", voices[idx].name).apply(); voiceEngine.applyAndroidSettings(); Toast.makeText(this, "Voice saved!", Toast.LENGTH_SHORT).show() }
-            .setNegativeButton("Cancel") { _, _ -> voiceEngine.applyAndroidSettings() }.show()
-    }
-
     private fun openAccessibilitySetup() {
         AlertDialog.Builder(this).setTitle("Enable Finger Control")
             .setMessage("Tap 'Baarish Screen Control' and turn it ON.\n\nIf Android 16 says 'Restricted setting': open Fix Lock-Screen/Battery/SMS -> Open App Info -> 3 dots (top right) -> Allow restricted settings first!")
@@ -304,18 +289,25 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun copyText(text: String) = mainHandler.post { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Baarish", text)) }
         @JavascriptInterface fun toggleWakeService() = mainHandler.post { toggleBackgroundService() }
         @JavascriptInterface fun openConnect() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
-        @JavascriptInterface fun openVoicePicker() = mainHandler.post { showVoicePickerDialog() }
         @JavascriptInterface fun openAccessibility() = mainHandler.post { openAccessibilitySetup() }
         @JavascriptInterface fun openPermissions() = mainHandler.post { runPermissionWizard() }
         @JavascriptInterface fun clearNativeHistory() = geminiHelper.clearHistory()
-        @JavascriptInterface fun saveVoiceSettings(lang: String, speed: Float, elKey: String, elVoice: String) {
-            prefs.edit().putString("speech_lang", lang).putFloat("tts_speed", speed).putString("elevenlabs_key", elKey).putString("elevenlabs_voice_id", elVoice).apply()
+        @JavascriptInterface fun setVoiceGender(gender: String) {
+            prefs.edit().putString("voice_gender", gender).apply()
+            mainHandler.post {
+                voiceEngine.applyAndroidSettings()
+                val preview = if (gender == "male") "Jarvis systems online, Ashfaq." else "Hey Ashfaq, I'm right here."
+                voiceEngine.speak(preview)
+            }
+        }
+        @JavascriptInterface fun saveVoiceSettings(lang: String, speed: Float) {
+            prefs.edit().putString("speech_lang", lang).putFloat("tts_speed", speed).apply()
             mainHandler.post { voiceEngine.applyAndroidSettings() }
         }
         @JavascriptInterface fun getNativeState(): String = JSONObject()
             .put("wakeOn", BaarishService.isRunning).put("lang", prefs.getString("speech_lang", "en-IN"))
-            .put("speed", prefs.getFloat("tts_speed", 1.05f).toDouble()).put("elKey", prefs.getString("elevenlabs_key", ""))
-            .put("elVoice", prefs.getString("elevenlabs_voice_id", "")).put("provider", prefs.getString("active_provider", "gemini"))
-            .put("model", prefs.getString("active_model", "gemini-3.5-flash-lite")).put("lastHeard", BaarishService.lastHeardDebug).toString()
+            .put("speed", prefs.getFloat("tts_speed", 1.05f).toDouble()).put("voiceGender", prefs.getString("voice_gender", "female"))
+            .put("provider", prefs.getString("active_provider", "gemini")).put("model", prefs.getString("active_model", "gemini-3.5-flash-lite"))
+            .put("lastHeard", BaarishService.lastHeardDebug).toString()
     }
 }
