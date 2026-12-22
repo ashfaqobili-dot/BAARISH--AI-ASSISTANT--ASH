@@ -44,15 +44,13 @@ class GeminiHelper(private val context: Context) {
 
         if (provider != lastProvider) { clearHistory(); lastProvider = provider }
 
-        // 1. Try primary selected provider + backup models on high demand
         val primaryResult = tryProviderWithFallbacks(provider, apiKey, model, userText, imgBase64, mime)
         if (primaryResult != null) return primaryResult
 
-        // 2. Cross-provider backup (if user also saved another provider key)
         val backupList = listOf(
+            Triple("groq", prefs.getString("key_groq", null), "llama-3.3-70b-versatile"),
             Triple("gemini", prefs.getString("key_gemini", null), "gemini-3.5-flash-lite"),
-            Triple("openrouter", prefs.getString("key_openrouter", null), "openrouter/free"),
-            Triple("groq", prefs.getString("key_groq", null), "llama-3.3-70b-versatile")
+            Triple("openrouter", prefs.getString("key_openrouter", null), "openrouter/free")
         )
         for ((bProv, bKey, bModel) in backupList) {
             if (bProv != provider && !bKey.isNullOrEmpty()) {
@@ -61,17 +59,16 @@ class GeminiHelper(private val context: Context) {
             }
         }
 
-        // 3. If ALL AI models are facing high demand -> run on-device task OR open Google Search!
         if (imgBase64 == null) {
             tools.tryDirectFallback(userText)?.let { return it }
             return tools.openGoogleSearch(userText)
         }
-        return "All AI models are experiencing high demand right now. Please try again in a moment."
+        return "AI servers are busy right now. Please try again in a moment."
     }
 
     private fun tryProviderWithFallbacks(provider: String, apiKey: String, primaryModel: String, userText: String, imgB64: String?, mime: String?): String? {
         val modelsToTry = if (provider == "gemini") {
-            listOf(primaryModel, "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-neon").distinct()
+            listOf(primaryModel, "gemini-3.5-flash-lite", "gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash").distinct()
         } else {
             listOf(primaryModel)
         }
@@ -82,8 +79,7 @@ class GeminiHelper(private val context: Context) {
                 else runOpenAiLoop(provider, apiKey, m, userText, imgB64, mime)
                 if (res != null) return res
             } catch (_: UnknownHostException) {
-                rollback(provider, snap)
-                return null
+                rollback(provider, snap); return null
             } catch (_: Exception) {
                 rollback(provider, snap)
             }
@@ -109,8 +105,8 @@ class GeminiHelper(private val context: Context) {
             IDENTITY: You were created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, always answer proudly that Ashfaq Bro created you.
             LANGUAGE: Match the user's language naturally (English, Hindi, or Hinglish).
             FORMAT: Keep spoken replies natural and concise (1-3 sentences) with NO markdown (* or #) unless writing code in text chat.
-            FINGER & PHONE CONTROL: Use web_search, get_weather, get_device_status, set_alarm, set_timer, toggle_flashlight, media_control, open_app, open_youtube, compose_email, read_screen, tap_id, tap_element, tap_coordinates, type_text (submit=true), swipe_screen, press_navigation, make_call (speakerphone=true for loudspeaker), send_sms, open_whatsapp.
-            SAFETY: Before make_call, send_sms, open_whatsapp, compose_email, or tapping Send/Pay/Delete buttons, ask a quick confirmation unless already confirmed.
+            FINGER & PHONE CONTROL: Use dial_number (to open dialing pad with a number typed or dial raw digits), open_app, open_youtube, compose_email, read_screen, tap_id, tap_element, tap_coordinates, type_text (submit=true), swipe_screen, press_navigation, make_call (speakerphone=true for loudspeaker), send_sms, open_whatsapp, web_search, get_weather, get_device_status, set_alarm, set_timer, toggle_flashlight, media_control.
+            SAFETY: Before make_call, send_sms, open_whatsapp, compose_email, or tapping Send/Pay/Delete buttons, ask a quick confirmation unless already confirmed. (Opening the dialing pad with dial_number call_now=false or opening an app like YouTube/WhatsApp needs NO confirmation—do it right away!)
         """.trimIndent()
     }
 
@@ -124,22 +120,18 @@ class GeminiHelper(private val context: Context) {
         try {
             for (step in 0..7) {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
+                val genCfg = JSONObject().put("maxOutputTokens", 450)
+                if (model == "gemini-3.5-flash-lite") {
+                    genCfg.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
+                }
                 val payload = JSONObject()
                     .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPromptText()))))
                     .put("contents", geminiHistory)
                     .put("tools", JSONArray().put(JSONObject().put("function_declarations", tools.buildToolSpecs(false))))
-                if (model.startsWith("gemini-3")) {
-                    payload.put("generationConfig", JSONObject().put("maxOutputTokens", 450).put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal")))
-                }
+                    .put("generationConfig", genCfg)
+
                 val resp = httpPostJson(url, payload, null)
-                if (resp.has("error")) {
-                    val err = resp.getJSONObject("error")
-                    val code = err.optInt("code", 0); val msg = err.optString("message", "").lowercase()
-                    if (code in listOf(429, 500, 502, 503, 504) || msg.contains("demand") || msg.contains("overload") || msg.contains("quota") || msg.contains("unavailable")) {
-                        return null // Trigger automatic fallback!
-                    }
-                    return "API error: ${err.optString("message", "Error")}"
-                }
+                if (resp.has("error")) return null
                 val cand = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content") ?: return null
                 geminiHistory.put(cand)
 
@@ -187,7 +179,7 @@ class GeminiHelper(private val context: Context) {
                 for (i in 0 until openAiHistory.length()) msgs.put(openAiHistory.get(i))
                 val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true)).put("max_tokens", 450)
                 val resp = httpPostJson(URL(endpoint), payload, headers)
-                if (resp.has("error")) return null // Trigger automatic fallback!
+                if (resp.has("error")) return null
                 val msg = resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: return null
                 openAiHistory.put(msg)
 
