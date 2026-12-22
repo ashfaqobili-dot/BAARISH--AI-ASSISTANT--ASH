@@ -66,7 +66,7 @@ class PhoneTools(private val context: Context) {
             put(t("open_youtube", "Open YouTube and search for a video or song.", listOf("query" to "Search query"), listOf("query")))
             put(t("compose_email", "Open email app to compose an email.", listOf("to_email" to "Recipient", "subject" to "Subject", "body" to "Body"), listOf("to_email", "subject", "body")))
             put(t("read_screen", "Read numbered buttons, icons, switches, inputs, and text with (x%,y%) positions on screen.", emptyList(), emptyList()))
-            put(t("tap_id", "Click an item by its [number] from read_screen (works on icons without text too!).", listOf("id" to "Number ID from read_screen"), listOf("id"), mapOf("id" to "integer")))
+            put(t("tap_id", "Click an item by its [number] from read_screen.", listOf("id" to "Number ID from read_screen"), listOf("id"), mapOf("id" to "integer")))
             put(t("tap_element", "Tap a button or item on screen matching text.", listOf("text" to "Visible text"), listOf("text")))
             put(t("tap_coordinates", "Tap, long_press, or double_tap at screen percentage (1-99).", listOf("x_percent" to "Left-right 1-99", "y_percent" to "Top-bottom 1-99", "long_press" to "true to hold", "double_tap" to "true to double tap"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
             put(t("swipe_screen", "Perform a real finger swipe gesture: up, down, left, right.", listOf("direction" to "up, down, left, or right"), listOf("direction")))
@@ -92,8 +92,7 @@ class PhoneTools(private val context: Context) {
             }
             "set_alarm" -> {
                 val h = args.optInt("hour", 7).coerceIn(0, 23); val m = args.optInt("minute", 0).coerceIn(0, 59)
-                val lbl = args.optString("label", "Baarish Alarm")
-                safeStart(Intent(AlarmClock.ACTION_SET_ALARM).apply { putExtra(AlarmClock.EXTRA_HOUR, h); putExtra(AlarmClock.EXTRA_MINUTES, m); putExtra(AlarmClock.EXTRA_MESSAGE, lbl); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
+                safeStart(Intent(AlarmClock.ACTION_SET_ALARM).apply { putExtra(AlarmClock.EXTRA_HOUR, h); putExtra(AlarmClock.EXTRA_MINUTES, m); putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish Alarm")); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
                 String.format(Locale.US, "Alarm set for %02d:%02d.", h, m)
             }
             "set_timer" -> {
@@ -135,23 +134,18 @@ class PhoneTools(private val context: Context) {
             "tap_id" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
                 val id = args.optInt("id", -1)
-                if (acc.tapById(id)) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped item #$id." }
-                else "Item #$id not found. Call read_screen first."
+                if (acc.tapById(id)) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped item #$id." } else "Item #$id not found."
             }
             "tap_element" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
-                if (acc.tapByText(args.optString("text"))) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped '${args.optString("text")}'." }
-                else "Could not find '${args.optString("text")}' on screen."
+                if (acc.tapByText(args.optString("text"))) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped '${args.optString("text")}'." } else "Could not find '${args.optString("text")}'."
             }
             "tap_coordinates" -> {
                 if (acc == null) return "Screen Control (Accessibility) is OFF."
                 val ok = acc.tapPercent(args.optDouble("x_percent", 50.0).toFloat(), args.optDouble("y_percent", 50.0).toFloat(), args.optBoolean("long_press", false), args.optBoolean("double_tap", false))
-                if (ok) { try { Thread.sleep(700) } catch (_: Exception) {}; "Done." } else "Touch gesture failed."
+                if (ok) { try { Thread.sleep(700) } catch (_: Exception) {}; "Done." } else "Touch failed."
             }
-            "swipe_screen" -> {
-                if (acc == null) return "Screen Control (Accessibility) is OFF."
-                if (acc.swipeGesture(args.optString("direction", "up"))) { try { Thread.sleep(600) } catch (_: Exception) {}; "Swiped." } else "Swipe failed."
-            }
+            "swipe_screen" -> if (acc?.swipeGesture(args.optString("direction", "up")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Swiped." } else "Swipe failed."
             "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", ""), args.optBoolean("submit", false)) == true) "Typed text." else "No input field found."
             "scroll_screen" -> if (acc?.scrollScreen(args.optString("direction", "down")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Scrolled." } else "Could not scroll."
             "press_navigation" -> { if (acc == null) return "Screen Control is OFF."; acc.pressNav(args.optString("action", "back")); "Done." }
@@ -160,18 +154,59 @@ class PhoneTools(private val context: Context) {
         }
     }
 
-    private fun enableSpeakerAfterDial() {
-        Thread {
-            try {
-                Thread.sleep(1900)
-                val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                am.mode = AudioManager.MODE_IN_COMMUNICATION
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val spk = am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                    if (spk != null) am.setCommunicationDevice(spk)
-                } else { @Suppress("DEPRECATION"); am.isSpeakerphoneOn = true }
-            } catch (_: Exception) {}
-        }.start()
+    // Runs automatically if ALL AI models are busy/overloaded!
+    fun tryDirectFallback(rawText: String): String? {
+        val q = rawText.trim().lowercase()
+        if (q.contains("flashlight") || q.contains("torch")) {
+            return execute("toggle_flashlight", JSONObject().put("turn_on", !q.contains("off")), "", "")
+        }
+        if ((q.contains("time") || q.contains("battery") || q.contains("date")) && q.length < 45) {
+            return execute("get_device_status", JSONObject(), "", "")
+        }
+        if (q.contains("weather") && q.contains(" in ")) {
+            val city = q.substringAfter(" in ").trim(" ?.!").split(" ").take(2).joinToString(" ")
+            if (city.isNotEmpty()) return fetchWeather(city)
+        }
+        if (q.contains("youtube")) {
+            val search = q.substringAfter("search ", "").ifEmpty { q.substringAfter("play ", "") }.replace("on youtube", "").trim()
+            return if (search.isNotEmpty() && !search.contains("youtube")) execute("open_youtube", JSONObject().put("query", search), "", "")
+            else launchApp("youtube")
+        }
+        if (q.startsWith("call ") || q.contains(" ko call")) {
+            val spk = q.contains("speaker") || q.contains("loudspeaker")
+            val name = q.replace("loudspeaker mein", "").replace("on speakerphone", "").replace("on speaker", "")
+                .replace("loudspeaker", "").replace("speaker", "").replace("ko call karo", "").replace("ko call", "")
+                .removePrefix("call ").replace("please", "").trim()
+            if (name.isNotEmpty()) return contactTool("make_call", JSONObject().put("contact_name", name).put("speakerphone", spk))
+        }
+        if (q.contains("next song") || q.contains("next track")) return execute("media_control", JSONObject().put("action", "next"), "", "")
+        if (q.contains("pause music") || q.contains("pause song")) return execute("media_control", JSONObject().put("action", "pause"), "", "")
+        if (q.startsWith("open ")) {
+            val app = q.removePrefix("open ").trim()
+            val res = launchApp(app)
+            if (!res.contains("not found")) return res
+        }
+        val quickInfo = quickFreeLookup(rawText)
+        if (quickInfo != null) return quickInfo
+        return null
+    }
+
+    fun openGoogleSearch(query: String): String {
+        val url = "https://www.google.com/search?q=${Uri.encode(query)}"
+        val gApp = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { setPackage("com.google.android.googlequicksearchbox") }
+        if (context.packageManager.resolveActivity(gApp, 0) != null) safeStart(gApp)
+        else safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        return "The AI servers are busy right now, so I searched Google for you!"
+    }
+
+    private fun quickFreeLookup(query: String): String? {
+        try {
+            val abs = JSONObject(httpGet("https://api.duckduckgo.com/?q=${Uri.encode(query)}&format=json&no_html=1&skip_disambig=1")).optString("AbstractText", "")
+            if (abs.isNotEmpty()) return abs
+            val ext = JSONObject(httpGet("https://en.wikipedia.org/api/rest_v1/page/summary/${Uri.encode(query.trim().replace(" ", "_"))}")).optString("extract", "")
+            if (ext.isNotEmpty()) return ext
+        } catch (_: Exception) {}
+        return null
     }
 
     private fun runWebSearch(query: String, provider: String, apiKey: String): String {
@@ -189,13 +224,21 @@ class PhoneTools(private val context: Context) {
                 } else c.disconnect()
             } catch (_: Exception) {}
         }
-        try {
-            val abs = JSONObject(httpGet("https://api.duckduckgo.com/?q=${Uri.encode(query)}&format=json&no_html=1&skip_disambig=1")).optString("AbstractText", "")
-            if (abs.isNotEmpty()) return abs
-            val ext = JSONObject(httpGet("https://en.wikipedia.org/api/rest_v1/page/summary/${Uri.encode(query.replace(" ", "_"))}")).optString("extract", "")
-            if (ext.isNotEmpty()) return ext
-        } catch (_: Exception) {}
-        return "No live web snippet found for '$query'."
+        return quickFreeLookup(query) ?: openGoogleSearch(query)
+    }
+
+    private fun enableSpeakerAfterDial() {
+        Thread {
+            try {
+                Thread.sleep(1900)
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.mode = AudioManager.MODE_IN_COMMUNICATION
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val spk = am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                    if (spk != null) am.setCommunicationDevice(spk)
+                } else { @Suppress("DEPRECATION"); am.isSpeakerphoneOn = true }
+            } catch (_: Exception) {}
+        }.start()
     }
 
     private fun fetchWeather(city: String): String {
@@ -230,34 +273,4 @@ class PhoneTools(private val context: Context) {
 
     private fun contactTool(name: String, args: JSONObject): String {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "Contacts permission not granted."
-        val q = args.optString("contact_name").trim().lowercase()
-        val exact = mutableListOf<Pair<String, String>>(); val starts = mutableListOf<Pair<String, String>>(); val contains = mutableListOf<Pair<String, String>>(); val seen = mutableSetOf<String>()
-        context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
-            val ni = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME); val numi = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (c.moveToNext()) {
-                val n = c.getString(ni) ?: continue; val num = c.getString(numi) ?: continue; val l = n.lowercase()
-                if (seen.add(l)) when { l == q -> exact.add(n to num); l.startsWith(q) -> starts.add(n to num); l.contains(q) -> contains.add(n to num) }
-            }
-        }
-        val matches = when { exact.isNotEmpty() -> exact; starts.isNotEmpty() -> starts; else -> contains }
-        if (matches.isEmpty()) return "No contact found matching '$q'."
-        if (matches.size > 1) return "Multiple contacts matched: ${matches.take(4).joinToString(", ") { it.first }}. Ask which one."
-        val (mName, num) = matches.first(); val msg = args.optString("message").trim()
-        return when (name) {
-            "make_call" -> {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
-                val spk = args.optBoolean("speakerphone", false)
-                safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num")))
-                if (spk) enableSpeakerAfterDial()
-                if (spk) "Calling $mName on speakerphone." else "Calling $mName now."
-            }
-            "send_sms" -> {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return "SMS permission not granted."
-                try {
-                    val sm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) context.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
-                    if (msg.length > 160) sm.sendMultipartTextMessage(num, null, sm.divideMessage(msg), null, null) else sm.sendTextMessage(num, null, msg, null, null)
-                    "SMS sent to $mName."
-                } catch (_: Exception) { "Could not send SMS. Enable Allow restricted settings for Baarish." }
-            }
-            else -> {
- 
+        val q = args.optString("contact_n
