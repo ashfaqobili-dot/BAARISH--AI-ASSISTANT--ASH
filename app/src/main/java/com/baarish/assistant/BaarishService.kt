@@ -49,6 +49,7 @@ import org.vosk.android.RecognitionListener as VoskListener
 import org.vosk.android.SpeechService
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -104,7 +105,7 @@ class BaarishService : Service() {
             ACTION_PAUSE -> { endOverlay(); stopVosk(); return START_STICKY }
             ACTION_RESUME -> { waking = false; if (!inOverlay) startVosk(); return START_STICKY }
             else -> {
-                val n = mkNotif("Starting 'Rain / Baby / Bro'...")
+                val n = mkNotif("Starting 'Rain / Baby / Bro / Hi'...")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
                 isRunning = true; waking = false; initVosk(); return START_STICKY
             }
@@ -134,7 +135,7 @@ class BaarishService : Service() {
         val m = model ?: return
         if (voskSvc != null || inOverlay) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain', 'Baby', or 'Bro'") }
+        try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain', 'Baby', 'Bro', or 'Hi'") }
         catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
     }
 
@@ -149,9 +150,9 @@ class BaarishService : Service() {
         lastHeardDebug = txt
         val now = System.currentTimeMillis()
         if (isFinal || now - lastNotif > 1500) { lastNotif = now; setNotif("✅ Active (Heard: \"$txt\")") }
-        val phrases = listOf("hey rain", "hey reign", "hi rain", "hey baby", "ok baby", "hey bro", "ok bro",
-            "hey baarish", "hey barish", "baarish", "barish", "bareesh", "bi racial", "biracial", "riches", "bearish", "hey irish")
-        val exactWords = setOf("rain", "reign", "rane", "baby", "babies", "bro", "grow", "pro")
+        val phrases = listOf("hey rain", "hey reign", "hi rain", "hey baby", "ok baby", "hi baby", "hey bro", "ok bro", "hi bro",
+            "hi baarish", "hey baarish", "hey barish", "baarish", "barish", "bareesh", "bi racial", "biracial", "riches", "bearish", "hey irish")
+        val exactWords = setOf("rain", "reign", "rane", "baby", "babies", "bro", "grow", "pro", "hi")
         if (phrases.any { txt.contains(it) } || txt.split(Regex("\\s+")).any { it in exactWords }) triggerWake()
     }
 
@@ -181,6 +182,19 @@ class BaarishService : Service() {
         return p.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (p.getString("gemini_key", "") ?: "")
     }
 
+    private fun getGreeting(): String {
+        val p = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+        val lang = p.getString("speech_lang", "en-IN") ?: "en-IN"
+        val gender = p.getString("voice_gender", "female") ?: "female"
+        val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val tod = when { hr < 12 -> "Good morning"; hr < 17 -> "Good afternoon"; else -> "Good evening" }
+        return when {
+            lang.startsWith("te") -> "చెప్పు బంగారం"
+            lang.startsWith("hi") -> if (gender == "male") "बोलिए जी" else "बोलिए जान"
+            else -> if (gender == "male") "$tod sir" else "$tod, tell me darling"
+        }
+    }
+
     private fun playChime() {
         try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {}
     }
@@ -188,8 +202,7 @@ class BaarishService : Service() {
     private fun startOverlay() {
         inOverlay = true; silCnt = 0; showGirlOverlay()
         if (getKey().isEmpty()) { speakBg("Please open Baarish and connect your AI key.", true); return }
-        playChime()
-        mh.postDelayed({ if (inOverlay) listenBg() }, 50)
+        speakBg(getGreeting(), false)
     }
 
     private fun speakBg(text: String, stopAfter: Boolean) {
@@ -345,32 +358,17 @@ class BaarishService : Service() {
             super.onDraw(canvas)
             val w = width.toFloat(); val h = height.toFloat()
             if (w <= 0f) return
-            t += 0.045f
-            mouthPulse *= 0.84f
-            val u = w / 200f
-            val bob = sin(t * 2f) * 3.5f * u
-            val blink = (t % 3.8f) > 3.62f
+            t += 0.045f; mouthPulse *= 0.84f
+            val u = w / 200f; val bob = sin(t * 2f) * 3.5f * u; val blink = (t % 3.8f) > 3.62f
 
-            // Glowing state aura behind girl (no globe!)
-            val auraCol = when (state) {
-                "THINKING" -> "#AA A855F7".replace(" ", "")
-                "SPEAKING" -> "#AA10B981"
-                else -> "#AA00E5FF"
-            }
+            val auraCol = when (state) { "THINKING" -> "#AAA855F7"; "SPEAKING" -> "#AA10B981"; else -> "#AA00E5FF" }
             p.shader = RadialGradient(100f * u, 115f * u + bob, 92f * u, Color.parseColor(auraCol), Color.TRANSPARENT, Shader.TileMode.CLAMP)
             canvas.drawCircle(100f * u, 115f * u + bob, 92f * u, p); p.shader = null
 
             canvas.save(); canvas.translate(0f, bob)
-            // Flowing back hair
             p.shader = LinearGradient(60f * u, 30f * u, 140f * u, 165f * u, Color.parseColor("#38BDF8"), Color.parseColor("#7C3AED"), Shader.TileMode.CLAMP)
             path.reset(); path.moveTo(58f * u, 60f * u); path.quadTo(44f * u, 118f * u, 54f * u, 158f * u)
             path.lineTo(146f * u, 158f * u); path.quadTo(156f * u, 118f * u, 142f * u, 60f * u)
             path.quadTo(100f * u, 20f * u, 58f * u, 60f * u); path.close(); canvas.drawPath(path, p); p.shader = null
 
-            // Outfit / Shoulders
-            p.shader = LinearGradient(70f * u, 114f * u, 130f * u, 185f * u, Color.parseColor("#1E1B4B"), Color.parseColor("#EC4899"), Shader.TileMode.CLAMP)
-            path.reset(); path.moveTo(64f * u, 126f * u); path.quadTo(100f * u, 110f * u, 136f * u, 126f * u)
-            path.lineTo(144f * u, 186f * u); path.lineTo(56f * u, 186f * u); path.close(); canvas.drawPath(path, p); p.shader = null
-
-            // Neck & anime chin face
-            p.color = Color.parseColor("#FDE2E4"); canvas.drawRoundRect(RectF(91f * u, 98f * u, 10
+            p.shader = LinearGradient(70f * u, 1
