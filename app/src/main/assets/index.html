@@ -81,46 +81,94 @@
         </div>
       </section>
 
+      <!-- PRO SETTINGS VIEW -->
       <section id="view-settings" class="view">
-        <div class="section-head"><h2>Settings</h2><span class="muted">BAARISH AI v2030</span></div>
+        <div class="section-head">
+          <h2>Settings</h2>
+          <span class="pro-badge">PRO v2030</span>
+        </div>
+
         <div class="settings-stack">
+          <div class="set-label">VOICE & PERSONALITY</div>
           <div class="card glass">
-            <div class="card-title">Appearance & Wake Words</div>
-            <div class="row-between"><span>Light Theme</span><input id="toggleTheme" type="checkbox" onchange="toggleThemeMode(this.checked)" /></div>
-            <div class="row-between"><span>Avatar & Glow Animations</span><input id="toggleAnim" type="checkbox" checked onchange="toggleAnimPref(this.checked)" /></div>
-            <div class="row-between"><span>Background Wake ("Rain / Baby / Bro")</span><input id="toggleWakeWord" type="checkbox" onchange="toggleWake()" /></div>
-          </div>
-
-          <div class="card glass">
-            <div class="card-title">Voice & Multi-Language</div>
-            <div style="display:flex;gap:8px;">
-              <button id="btnVoiceFemale" class="action-btn primary" onclick="pickGender('female')">👩 Female (Baarish)</button>
-              <button id="btnVoiceMale" class="action-btn" onclick="pickGender('male')">🤵 Male (Jarvis)</button>
+            <div class="voice-grid">
+              <button id="btnVoiceFemale" class="voice-card primary" onclick="pickGender('female')">
+                <span class="vc-emo">👩</span>
+                <strong>Baarish</strong>
+                <small>Warm Female Friend</small>
+              </button>
+              <button id="btnVoiceMale" class="voice-card" onclick="pickGender('male')">
+                <span class="vc-emo">🤵</span>
+                <strong>Jarvis</strong>
+                <small>Smart Male Butler</small>
+              </button>
             </div>
-            <label class="field-lbl">Spoken & Listening Language</label>
-            <select id="selLang" onchange="saveVoicePrefs()">
-              <option value="en-IN">🇮🇳 English (India / Hinglish)</option>
-              <option value="hi-IN">🇮🇳 Hindi (हिन्दी)</option>
-              <option value="te-IN">🇮🇳 Telugu (తెలుగు)</option>
-              <option value="ta-IN">🇮🇳 Tamil (தமிழ்)</option>
-              <option value="kn-IN">🇮🇳 Kannada (ಕನ್ನಡ)</option>
-              <option value="ml-IN">🇮🇳 Malayalam (മലയാളം)</option>
-              <option value="bn-IN">🇮🇳 Bengali (বাংলা)</option>
-              <option value="ur-PK">🇵🇰/🇮🇳 Urdu (اردو)</option>
-              <option value="en-US">🇺🇸 English (US)</option>
-              <option value="en-GB">🇬🇧 English (UK)</option>
-              <option value="es-ES">🇪🇸 Spanish (Español)</option>
-              <option value="fr-FR">🇫🇷 French (Français)</option>
-            </select>
-            <label class="field-lbl">Voice Speed: <span id="speedVal">1.12x</span></label>
-            <input id="rangeSpeed" type="range" min="0.75" max="1.5" step="0.05" value="1.12" oninput="updateSpeedLabel(this.value)" onchange="saveVoicePrefs()" />
+            <div class="set-divider"></div>
+            <div class="set-col">
+              <div class="row-between">
+                <span class="set-title">Language</span>
+                <span class="muted">Auto-matches replies</span>
+              </div>
+              <select id="selLang" class="pro-select" onchange="saveVoicePrefs()">
+                <option value="en-IN">🇮🇳 English (India / Hinglish)</option>
+                <option value="hi-IN">🇮🇳 Hindi (हिन्दी)</option>
+                <option value="te-IN">🇮🇳 Telugu (తెలుగు)</option>
+                <option value="ta-IN">🇮🇳 Tamil (தமிழ்)</option>
+                <option value="kn-IN">🇮🇳 Kannada (ಕನ್ನಡ)</option>
+                <option value="ml-IN">🇮🇳 Malayalam (മലയാളം)</option>
+                <option value="bn-IN">🇮🇳 Bengali (বাংলা)</option>
+                <option value="ur-PK">🇵🇰/🇮🇳 Urdu (اردو)</option>
+                <option value="en-US">🇺🇸 English (US)</option>
+                <option value="en-GB">🇬🇧 English (UK)</option>
+                <option value="es-ES">🇪🇸 Spanish (Español)</option>
+                <option value="fr-FR">🇫🇷 French (Français)</option>
+              </select>
+            </div>
+            <div class="set-col">
+              <div class="row-between">
+                <span class="set-title">Speaking Speed</span>
+                <span id="speedVal" class="speed-pill">1.12x</span>
+              </div>
+              <input id="rangeSpeed" class="pro-slider" type="range" min="0.75" max="1.5" step="0.05" value="1.12" oninput="updateSpeedLabel(this.value)" onchange="saveVoicePrefs()" />
+            </div>
           </div>
 
-          <div class="card glass">
-            <div class="card-title">AI Brain & Phone Permissions</div>
-            <button class="action-btn primary" onclick="nativeCall('openConnect')">🔌 Connect Google AI / ChatGPT / Groq</button>
-            <button class="action-btn" onclick="nativeCall('openAccessibility')">🤖 Enable Finger Control (Accessibility)</button>
-            <button class="action-btn" onclick="nativeCall('openPermissions')">🔧 Fix Lock-Screen / Battery / SMS</button>
+          <div class="set-label">ASSISTANT & DISPLAY</div>
+          <div class="set-group glass">
+            <label class="set-row">
+              <div class="set-ico c-cyan">🎙️</div>
+              <div class="set-txt"><div class="set-title">Hands-Free Wake Word</div><div class="set-sub">Listen for "Rain", "Baby", or "Bro"</div></div>
+              <input id="toggleWakeWord" class="pro-switch" type="checkbox" onchange="toggleWake()" />
+            </label>
+            <label class="set-row">
+              <div class="set-ico c-pink">✨</div>
+              <div class="set-txt"><div class="set-title">Avatar & Edge Animations</div><div class="set-sub">Lip-sync, blinking & neon glow</div></div>
+              <input id="toggleAnim" class="pro-switch" type="checkbox" checked onchange="toggleAnimPref(this.checked)" />
+            </label>
+            <label class="set-row">
+              <div class="set-ico c-blue">🌓</div>
+              <div class="set-txt"><div class="set-title">Light Appearance</div><div class="set-sub">Switch between midnight & light mode</div></div>
+              <input id="toggleTheme" class="pro-switch" type="checkbox" onchange="toggleThemeMode(this.checked)" />
+            </label>
+          </div>
+
+          <div class="set-label">INTELLIGENCE & PERMISSIONS</div>
+          <div class="set-group glass">
+            <div class="set-row clickable" onclick="nativeCall('openConnect')">
+              <div class="set-ico c-violet">🔌</div>
+              <div class="set-txt"><div class="set-title">AI Brain & Sign-In</div><div class="set-sub">Google Gemini, ChatGPT, Groq, OpenRouter</div></div>
+              <span class="chev">›</span>
+            </div>
+            <div class="set-row clickable" onclick="nativeCall('openAccessibility')">
+              <div class="set-ico c-emerald">🤖</div>
+              <div class="set-txt"><div class="set-title">Finger Screen Control</div><div class="set-sub">Tap, swipe, WhatsApp send & app control</div></div>
+              <span class="chev">›</span>
+            </div>
+            <div class="set-row clickable" onclick="nativeCall('openPermissions')">
+              <div class="set-ico c-amber">🔧</div>
+              <div class="set-txt"><div class="set-title">Lock-Screen, Battery & SMS</div><div class="set-sub">Enable background & restricted permissions</div></div>
+              <span class="chev">›</span>
+            </div>
           </div>
         </div>
       </section>
@@ -152,7 +200,7 @@
       <button class="nav-btn" data-tab="new" onclick="startNewChat()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span>New</span></button>
       <button class="nav-btn" data-tab="history" onclick="switchTab('history')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>History</span></button>
       <button class="nav-btn" data-tab="explore" onclick="switchTab('explore')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Explore</span></button>
-      <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.65 0-1.25.4-1.51 1Z"/></svg><span>Settings</span></button>
+      <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.65 0-1.25.4-1.51 1Z"/></svg><span>Settings</span></button>
       <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Profile</span></button>
     </nav>
   </div>
