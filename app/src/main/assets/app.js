@@ -9,8 +9,8 @@ let pendingPhoto = null;
 let chats = JSON.parse(localStorage.getItem("baarish_chats") || "[]");
 let activeChatId = null;
 
-const sparkles = Array.from({ length: 42 }, (_, i) => ({
-  angle: (i / 42) * Math.PI * 2,
+const sparkles = Array.from({ length: 44 }, (_, i) => ({
+  angle: (i / 44) * Math.PI * 2,
   radius: 0.42 + (i % 7) * 0.075,
   speed: 0.35 + (i % 5) * 0.14,
   tilt: ((i % 4) - 1.5) * 0.35,
@@ -26,48 +26,64 @@ function renderOrb(canvasId) {
   const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
   ctx.clearRect(0, 0, w, h);
 
-  const ringCols = aiState === "THINKING"
+  const pal = aiState === "THINKING"
     ? ["168,85,247", "236,72,153", "56,189,248"]
     : aiState === "SPEAKING"
       ? ["34,211,238", "16,185,129", "250,204,21"]
-      : ["34,211,238", "236,72,153", "250,204,21"];
+      : ["0,229,255", "236,72,153", "250,204,21"];
 
-  const spd = aiState === "THINKING" ? 2.1 : (aiState === "LISTENING" || aiState === "SPEAKING") ? 1.5 : 0.75;
+  const spd = aiState === "THINKING" ? 2.1 : (aiState === "LISTENING" || aiState === "SPEAKING") ? 1.5 : 0.8;
   const pulse = 1 + Math.sin(t * 2.2) * 0.03 + ((aiState === "LISTENING" || aiState === "SPEAKING") ? audioLevel * 0.12 : 0);
-  const R = (w * 0.41) * pulse;
+  const R = (w * 0.42) * pulse;
 
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
 
-  const aura = ctx.createRadialGradient(cx, cy, R * 0.08, cx, cy, R * 1.1);
-  aura.addColorStop(0, `rgba(${ringCols[0]}, 0.42)`);
-  aura.addColorStop(0.55, `rgba(${ringCols[1]}, 0.20)`);
+  // Volumetric core glow
+  const aura = ctx.createRadialGradient(cx, cy, R * 0.04, cx, cy, R * 1.12);
+  aura.addColorStop(0, `rgba(255,255,255,0.45)`);
+  aura.addColorStop(0.25, `rgba(${pal[0]},0.45)`);
+  aura.addColorStop(0.6, `rgba(${pal[1]},0.22)`);
   aura.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = aura;
-  ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, R * 1.12, 0, Math.PI * 2); ctx.fill();
 
-  const tilts = [-0.45, 0.52, -0.08];
-  for (let r = 0; r < 3; r++) {
+  // Silky intersecting plasma wave lobes (matching your orb images)
+  const lobes = [
+    { c1: pal[0], c2: pal[1], rot: -0.45, dir: 1, sy: 0.44 },
+    { c1: pal[1], c2: pal[2], rot: 0.55, dir: -1, sy: 0.40 },
+    { c1: "59,130,246", c2: pal[0], rot: 1.15, dir: 1, sy: 0.46 },
+    { c1: pal[2], c2: pal[1], rot: -1.1, dir: -1, sy: 0.36 }
+  ];
+  lobes.forEach((lb, i) => {
     ctx.save();
-    ctx.translate(cx, cy + (r === 2 ? R * 0.18 : 0));
-    ctx.rotate(tilts[r] + Math.sin(t * 0.6 + r) * 0.12);
-    ctx.scale(1, 0.36 + r * 0.07);
-    ctx.strokeStyle = `rgba(${ringCols[r]}, ${0.55 + (aiState !== "IDLE" ? 0.25 : 0)})`;
-    ctx.lineWidth = w > 250 ? 3.2 : 2.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, R * (0.94 + r * 0.04), t * spd * (r % 2 ? -1 : 1), t * spd * (r % 2 ? -1 : 1) + Math.PI * 1.65);
-    ctx.stroke();
-    ctx.restore();
-  }
+    ctx.translate(cx, cy);
+    ctx.rotate(lb.rot + t * 0.42 * spd * lb.dir + i * 0.3);
+    ctx.scale(1, lb.sy + Math.sin(t + i) * 0.05);
+    const g = ctx.createLinearGradient(-R, -R, R, R);
+    g.addColorStop(0, `rgba(${lb.c1},0.72)`);
+    g.addColorStop(1, `rgba(${lb.c2},0.72)`);
+    ctx.strokeStyle = g;
+    ctx.lineWidth = w > 250 ? 4.2 : 2.8;
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.92, 0, Math.PI * 2); ctx.stroke();
 
+    const fillG = ctx.createLinearGradient(-R, 0, R, 0);
+    fillG.addColorStop(0, `rgba(${lb.c1},0.16)`);
+    fillG.addColorStop(1, `rgba(${lb.c2},0.16)`);
+    ctx.fillStyle = fillG;
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.88, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  });
+
+  // Star sparkles & particles
   for (const s of sparkles) {
     const a = s.angle + t * s.speed * spd;
     const x = cx + Math.cos(a) * R * s.radius;
     const y = cy + Math.sin(a) * R * s.radius * 0.62 + Math.sin(a + s.tilt) * R * 0.2;
     const alpha = 0.45 + 0.5 * Math.abs(Math.sin(t * 2 + s.angle));
-    ctx.fillStyle = `rgba(${ringCols[s.colIdx]}, ${alpha})`;
+    ctx.fillStyle = `rgba(${pal[s.colIdx]}, ${alpha})`;
     if (s.star) {
-      const sz = w > 250 ? 5 : 3.5;
+      const sz = w > 250 ? 5.5 : 3.6;
       ctx.beginPath();
       ctx.moveTo(x, y - sz); ctx.lineTo(x + sz * 0.3, y - sz * 0.3); ctx.lineTo(x + sz, y);
       ctx.lineTo(x + sz * 0.3, y + sz * 0.3); ctx.lineTo(x, y + sz); ctx.lineTo(x - sz * 0.3, y + sz * 0.3);
@@ -166,9 +182,9 @@ function addMessage(role, text, save = true, typeEffect = false) {
     act.dataset.raw = text; div.appendChild(act);
     if (typeEffect && text.length < 700) {
       let i = 0; const tm = setInterval(() => {
-        i += 6; cDiv.innerHTML = renderMarkdown(text.slice(0, i)); scrollChat();
+        i += 8; cDiv.innerHTML = renderMarkdown(text.slice(0, i)); scrollChat();
         if (i >= text.length) { clearInterval(tm); cDiv.innerHTML = renderMarkdown(text); }
-      }, 16);
+      }, 14);
     } else cDiv.innerHTML = renderMarkdown(text);
   }
   box.appendChild(div); scrollChat(); if (save) saveMsg(role, text);
@@ -220,7 +236,7 @@ function openVoiceMode() {
   inVoiceOverlay = true; isMuted = false;
   document.getElementById("btnVoiceMute").textContent = "🔇 Mute";
   document.getElementById("voiceOverlay").classList.remove("hidden");
-  document.getElementById("voiceLiveText").textContent = "Speak naturally...";
+  document.getElementById("voiceLiveText").textContent = "Listening...";
   setState("LISTENING"); bridge?.startVoiceMode();
 }
 function closeVoiceMode() { inVoiceOverlay = false; document.getElementById("voiceOverlay").classList.add("hidden"); setState("IDLE"); bridge?.stopVoiceMode(); }
@@ -239,18 +255,9 @@ function toggleThemeMode(l) { document.body.classList.toggle("light-theme", l); 
 function toggleAnimPref(on) { animEnabled = on; document.body.classList.toggle("no-anim", !on); localStorage.setItem("baarish_anim", on ? "1" : "0"); }
 function updateSpeedLabel(v) { document.getElementById("speedVal").textContent = `${v}x`; }
 
-function pickGender(g) {
-  bridge?.setVoiceGender?.(g);
-  updateGenderButtons(g);
-  showToast(g === "male" ? "Male (Jarvis) active!" : "Female (Baarish) active!");
-}
-function updateGenderButtons(g) {
-  document.getElementById("btnVoiceFemale")?.classList.toggle("primary", g !== "male");
-  document.getElementById("btnVoiceMale")?.classList.toggle("primary", g === "male");
-}
-function saveVoicePrefs() {
-  bridge?.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value));
-}
+function pickGender(g) { bridge?.setVoiceGender?.(g); updateGenderButtons(g); showToast(g === "male" ? "Male (Jarvis) active!" : "Female (Baarish) active!"); }
+function updateGenderButtons(g) { document.getElementById("btnVoiceFemale")?.classList.toggle("primary", g !== "male"); document.getElementById("btnVoiceMale")?.classList.toggle("primary", g === "male"); }
+function saveVoicePrefs() { bridge?.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value)); }
 function saveUserName() { localStorage.setItem("baarish_user", document.getElementById("etUserName").value.trim()); showToast("Profile saved"); }
 function nativeCall(fn) { if (bridge && typeof bridge[fn] === "function") bridge[fn](); }
 
@@ -259,10 +266,10 @@ function syncNativeState() {
   try {
     const st = JSON.parse(bridge.getNativeState());
     document.getElementById("homeWakeBadge").classList.toggle("on", !!st.wakeOn);
-    document.getElementById("wakeBadgeText").textContent = st.wakeOn ? "Hey Rain: ON" : "Hey Rain: OFF";
+    document.getElementById("wakeBadgeText").textContent = st.wakeOn ? "Wake: ON" : "Wake: OFF";
     document.getElementById("toggleWakeWord").checked = !!st.wakeOn;
     document.getElementById("selLang").value = st.lang || "en-IN";
-    document.getElementById("rangeSpeed").value = st.speed || 1.05; updateSpeedLabel(st.speed || 1.05);
+    document.getElementById("rangeSpeed").value = st.speed || 1.12; updateSpeedLabel(st.speed || 1.12);
     updateGenderButtons(st.voiceGender || "female");
     document.getElementById("profProvider").textContent = `${st.provider || "gemini"} (${st.model || ""})`;
     document.getElementById("profWakeDebug").textContent = st.lastHeard || "Waiting...";
