@@ -10,45 +10,6 @@
   <div class="bg-glow bg-glow-1"></div>
   <div class="bg-glow bg-glow-2"></div>
 
-  <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <linearGradient id="holoHair" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#e0f2fe"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#a855f7"/>
-      </linearGradient>
-      <linearGradient id="holoDress" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#67e8f9"/><stop offset="55%" stop-color="#818cf8"/><stop offset="100%" stop-color="#f472b6"/>
-      </linearGradient>
-      <linearGradient id="holoSkin" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#fff1f2"/><stop offset="100%" stop-color="#e0e7ff"/>
-      </linearGradient>
-    </defs>
-    <symbol id="holo-girl" viewBox="0 0 200 220">
-      <ellipse cx="100" cy="202" rx="46" ry="7" fill="rgba(56,189,248,0.35)"/>
-      <path d="M68,68 C52,92 50,136 60,152 C70,144 74,126 76,108 L124,108 C126,126 130,144 140,152 C150,136 148,92 132,68 Z" fill="url(#holoHair)" opacity="0.88"/>
-      <path d="M88,150 L85,188 M112,150 L115,188" stroke="url(#holoSkin)" stroke-width="8" stroke-linecap="round"/>
-      <path d="M81,182 L89,182 L90,196 L80,196 Z M111,182 L119,182 L120,196 L110,196 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
-      <path d="M80,110 L65,136" stroke="url(#holoSkin)" stroke-width="7" stroke-linecap="round"/>
-      <g>
-        <path d="M120,110 L144,86" stroke="url(#holoSkin)" stroke-width="7" stroke-linecap="round"/>
-        <circle cx="146" cy="84" r="5" fill="#fff1f2"/>
-        <animateTransform attributeName="transform" type="rotate" values="-10 120 110;12 120 110;-10 120 110" dur="2.1s" repeatCount="indefinite"/>
-      </g>
-      <path d="M84,104 L116,104 L128,154 Q100,162 72,154 Z" fill="url(#holoDress)" stroke="#e0f2fe" stroke-width="1.6"/>
-      <path d="M80,128 Q100,134 120,128" fill="none" stroke="#facc15" stroke-width="2.4"/>
-      <polygon points="100,110 105,116 100,122 95,116" fill="#f472b6" stroke="#fff" stroke-width="1"/>
-      <rect x="95" y="94" width="10" height="12" rx="4" fill="url(#holoSkin)"/>
-      <circle cx="100" cy="73" r="24" fill="url(#holoSkin)" stroke="#bae6fd" stroke-width="1.5"/>
-      <path d="M74,72 C74,50 126,50 126,72 C120,60 110,58 100,64 C90,58 80,60 74,72 Z" fill="url(#holoHair)"/>
-      <path d="M100,48 Q106,34 114,42" fill="none" stroke="#bae6fd" stroke-width="2.8" stroke-linecap="round"/>
-      <circle cx="116" cy="57" r="3" fill="#f472b6"/>
-      <ellipse cx="90" cy="75" rx="4.2" ry="5.5" fill="#1e1b4b"/><ellipse cx="110" cy="75" rx="4.2" ry="5.5" fill="#1e1b4b"/>
-      <circle cx="89" cy="73" r="1.6" fill="#67e8f9"/><circle cx="109" cy="73" r="1.6" fill="#67e8f9"/>
-      <circle cx="91.5" cy="77" r="1" fill="#fff"/><circle cx="111.5" cy="77" r="1" fill="#fff"/>
-      <ellipse cx="83" cy="81" rx="3.5" ry="1.8" fill="#f472b6" opacity="0.55"/><ellipse cx="117" cy="81" rx="3.5" ry="1.8" fill="#f472b6" opacity="0.55"/>
-      <path d="M95,84 Q100,89 105,84" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round"/>
-    </symbol>
-  </svg>
-
   <div class="app-shell">
     <header class="topbar glass">
       <div class="brand">
@@ -67,16 +28,10 @@
     <main class="main-area">
       <section id="view-home" class="view active">
         <div id="heroSection" class="hero">
-          <div class="orb-stage" onclick="openVoiceMode()">
-            <div class="crystal-orb">
-              <canvas id="orbCanvas" width="260" height="260"></canvas>
-              <svg class="holo-girl"><use href="#holo-girl"/></svg>
-            </div>
-            <div class="orb-pedestal"></div>
-          </div>
+          <div id="homeAvatar" class="avatar-stage" onclick="openVoiceMode()"></div>
           <div class="hero-copy">
             <h1 class="hero-title">Hello, I'm Baarish.</h1>
-            <p class="hero-sub">Your personal AI companion. What can I do for you?</p>
+            <p class="hero-sub">Your personal AI companion. Tap me to talk!</p>
             <div id="homeStatusPill" class="status-chip">● Ready</div>
           </div>
         </div>
@@ -116,7 +71,7 @@
         <div class="section-head"><h2>Explore AI</h2><span class="muted">Tap a mode</span></div>
         <div class="explore-grid">
           <div class="explore-card glass" onclick="launchExplore('chat')"><div class="ex-icon">💬</div><h3>AI Chat</h3><p>Talk like a close friend</p></div>
-          <div class="explore-card glass" onclick="openVoiceMode()"><div class="ex-icon">🎙️</div><h3>Voice Companion</h3><p>Hands-free Siri-style talk</p></div>
+          <div class="explore-card glass" onclick="openVoiceMode()"><div class="ex-icon">🎙️</div><h3>Voice Companion</h3><p>Hands-free talking avatar</p></div>
           <div class="explore-card glass" onclick="launchExplore('study')"><div class="ex-icon">📚</div><h3>AI Study Partner</h3><p>Simple explanations & quizzes</p></div>
           <div class="explore-card glass" onclick="launchExplore('code')"><div class="ex-icon">💻</div><h3>Coding Assistant</h3><p>Debug, explain & write code</p></div>
           <div class="explore-card glass" onclick="launchExplore('image')"><div class="ex-icon">🖼️</div><h3>Photo Vision</h3><p>Upload any photo & ask Baarish</p></div>
@@ -132,7 +87,7 @@
           <div class="card glass">
             <div class="card-title">Appearance & Wake Words</div>
             <div class="row-between"><span>Light Theme</span><input id="toggleTheme" type="checkbox" onchange="toggleThemeMode(this.checked)" /></div>
-            <div class="row-between"><span>Crystal Orb Animations</span><input id="toggleAnim" type="checkbox" checked onchange="toggleAnimPref(this.checked)" /></div>
+            <div class="row-between"><span>Avatar & Glow Animations</span><input id="toggleAnim" type="checkbox" checked onchange="toggleAnimPref(this.checked)" /></div>
             <div class="row-between"><span>Background Wake ("Rain / Baby / Bro")</span><input id="toggleWakeWord" type="checkbox" onchange="toggleWake()" /></div>
           </div>
 
@@ -204,15 +159,9 @@
 
   <div id="voiceOverlay" class="voice-overlay hidden">
     <div id="voiceStateLabel" class="voice-badge">Listening...</div>
-    <div class="orb-stage voice-stage">
-      <div class="crystal-orb voice-orb">
-        <canvas id="voiceOrbCanvas" width="320" height="320"></canvas>
-        <svg class="holo-girl"><use href="#holo-girl"/></svg>
-      </div>
-      <div class="orb-pedestal voice-pedestal"></div>
-    </div>
-    <canvas id="waveCanvas" width="320" height="64"></canvas>
-    <div id="voiceLiveText" class="voice-live-text">Speak naturally...</div>
+    <div id="voiceAvatar" class="avatar-stage voice-avatar"></div>
+    <canvas id="waveCanvas" width="320" height="60"></canvas>
+    <div id="voiceLiveText" class="voice-live-text">Listening...</div>
     <div class="voice-controls">
       <button id="btnVoiceMute" class="v-ctrl glass" onclick="toggleVoiceMute()">🔇 Mute</button>
       <button class="v-ctrl v-end" onclick="closeVoiceMode()">✕ End</button>
