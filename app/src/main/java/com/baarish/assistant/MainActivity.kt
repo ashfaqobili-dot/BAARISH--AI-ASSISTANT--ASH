@@ -36,6 +36,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.util.Calendar
 import kotlin.math.max
 
 class MainActivity : AppCompatActivity() {
@@ -140,6 +141,18 @@ class MainActivity : AppCompatActivity() {
         try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {}
     }
 
+    private fun getGreeting(): String {
+        val lang = prefs.getString("speech_lang", "en-IN") ?: "en-IN"
+        val gender = prefs.getString("voice_gender", "female") ?: "female"
+        val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val tod = when { hr < 12 -> "Good morning"; hr < 17 -> "Good afternoon"; else -> "Good evening" }
+        return when {
+            lang.startsWith("te") -> "చెప్పు బంగారం"
+            lang.startsWith("hi") -> if (gender == "male") "बोलिए जी" else "बोलिए जान"
+            else -> if (gender == "male") "$tod sir" else "$tod, tell me darling"
+        }
+    }
+
     private fun startConversation(fromWakeWord: Boolean) {
         if (getActiveKey().isEmpty()) { startActivity(Intent(this, ConnectActivity::class.java)); return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestBasicPermissions(); return }
@@ -148,9 +161,9 @@ class MainActivity : AppCompatActivity() {
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         inConversation = true; wokenByVoice = fromWakeWord; isMuted = false; silenceCount = 0
-        if (fromWakeWord) callJs("document.getElementById('voiceOverlay').classList.remove('hidden'); inVoiceOverlay = true; setState('LISTENING');")
-        playChime()
-        mainHandler.postDelayed({ if (inConversation) startListeningForUser() }, 50)
+        if (fromWakeWord) callJs("document.getElementById('voiceOverlay').classList.remove('hidden'); inVoiceOverlay = true; setState('SPEAKING');")
+        callJs("window.onAiStateChange('SPEAKING')")
+        voiceEngine.speak(getGreeting()) { if (inConversation && !isMuted) startListeningForUser() }
     }
 
     private fun speakAndContinue(text: String) {
@@ -303,7 +316,7 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putString("voice_gender", gender).apply()
             mainHandler.post {
                 voiceEngine.applyAndroidSettings(null)
-                val preview = if (gender == "male") "Jarvis systems online, Ashfaq." else "Hey Ashfaq, I'm right here."
+                val preview = if (gender == "male") "Jarvis systems online, sir." else "Hey darling, I'm right here."
                 voiceEngine.speak(preview)
             }
         }
