@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -134,6 +136,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun callJs(script: String) { mainHandler.post { if (pageLoaded) webView.evaluateJavascript(script, null) } }
 
+    private fun playChime() {
+        try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {}
+    }
+
     private fun startConversation(fromWakeWord: Boolean) {
         if (getActiveKey().isEmpty()) { startActivity(Intent(this, ConnectActivity::class.java)); return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestBasicPermissions(); return }
@@ -143,7 +149,8 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         inConversation = true; wokenByVoice = fromWakeWord; isMuted = false; silenceCount = 0
         if (fromWakeWord) callJs("document.getElementById('voiceOverlay').classList.remove('hidden'); inVoiceOverlay = true; setState('LISTENING');")
-        mainHandler.postDelayed({ if (inConversation) speakAndContinue("Yes?") }, 120)
+        playChime()
+        mainHandler.postDelayed({ if (inConversation) startListeningForUser() }, 50)
     }
 
     private fun speakAndContinue(text: String) {
@@ -173,7 +180,7 @@ class MainActivity : AppCompatActivity() {
                         if (!inConversation || isMuted) return
                         when (err) {
                             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                                silenceCount++; if (silenceCount >= 2) endConversation("Going back to sleep.") else speakAndContinue("Say that again?")
+                                silenceCount++; if (silenceCount >= 2) endConversation("Going back to sleep.") else { playChime(); startListeningForUser() }
                             }
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> startListeningForUser()
                             else -> endConversation("Mic paused.")
@@ -195,10 +202,10 @@ class MainActivity : AppCompatActivity() {
             val lang = prefs.getString("speech_lang", "en-IN") ?: "en-IN"
             val ri = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 650L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 550L)
             }
             speechRecognizer?.startListening(ri)
-        }, 80)
+        }, 40)
     }
 
     private fun endConversation(byeMsg: String) {
@@ -295,18 +302,18 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun setVoiceGender(gender: String) {
             prefs.edit().putString("voice_gender", gender).apply()
             mainHandler.post {
-                voiceEngine.applyAndroidSettings()
+                voiceEngine.applyAndroidSettings(null)
                 val preview = if (gender == "male") "Jarvis systems online, Ashfaq." else "Hey Ashfaq, I'm right here."
                 voiceEngine.speak(preview)
             }
         }
         @JavascriptInterface fun saveVoiceSettings(lang: String, speed: Float) {
             prefs.edit().putString("speech_lang", lang).putFloat("tts_speed", speed).apply()
-            mainHandler.post { voiceEngine.applyAndroidSettings() }
+            mainHandler.post { voiceEngine.applyAndroidSettings(null) }
         }
         @JavascriptInterface fun getNativeState(): String = JSONObject()
             .put("wakeOn", BaarishService.isRunning).put("lang", prefs.getString("speech_lang", "en-IN"))
-            .put("speed", prefs.getFloat("tts_speed", 1.05f).toDouble()).put("voiceGender", prefs.getString("voice_gender", "female"))
+            .put("speed", prefs.getFloat("tts_speed", 1.12f).toDouble()).put("voiceGender", prefs.getString("voice_gender", "female"))
             .put("provider", prefs.getString("active_provider", "gemini")).put("model", prefs.getString("active_model", "gemini-3.5-flash-lite"))
             .put("lastHeard", BaarishService.lastHeardDebug).toString()
     }
