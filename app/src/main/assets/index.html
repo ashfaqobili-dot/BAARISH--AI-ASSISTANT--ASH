@@ -60,7 +60,7 @@
       </div>
       <button id="homeWakeBadge" class="wake-pill" onclick="toggleWake()">
         <span class="wake-dot"></span>
-        <span id="wakeBadgeText">Hey Rain: OFF</span>
+        <span id="wakeBadgeText">Wake: OFF</span>
       </button>
     </header>
 
@@ -69,7 +69,7 @@
         <div id="heroSection" class="hero">
           <div class="orb-stage" onclick="openVoiceMode()">
             <div class="crystal-orb">
-              <canvas id="orbCanvas" width="240" height="240"></canvas>
+              <canvas id="orbCanvas" width="260" height="260"></canvas>
               <svg class="holo-girl"><use href="#holo-girl"/></svg>
             </div>
             <div class="orb-pedestal"></div>
@@ -127,33 +127,43 @@
       </section>
 
       <section id="view-settings" class="view">
-        <div class="section-head"><h2>Personalization & Setup</h2></div>
+        <div class="section-head"><h2>Settings</h2><span class="muted">BAARISH AI v2030</span></div>
         <div class="settings-stack">
           <div class="card glass">
+            <div class="card-title">Appearance & Wake Words</div>
             <div class="row-between"><span>Light Theme</span><input id="toggleTheme" type="checkbox" onchange="toggleThemeMode(this.checked)" /></div>
             <div class="row-between"><span>Crystal Orb Animations</span><input id="toggleAnim" type="checkbox" checked onchange="toggleAnimPref(this.checked)" /></div>
-            <div class="row-between"><span>Background "Rain / Hey Baarish"</span><input id="toggleWakeWord" type="checkbox" onchange="toggleWake()" /></div>
+            <div class="row-between"><span>Background Wake ("Rain / Baby / Bro")</span><input id="toggleWakeWord" type="checkbox" onchange="toggleWake()" /></div>
           </div>
 
           <div class="card glass">
-            <div class="card-title">Choose AI Voice & Personality (Free)</div>
+            <div class="card-title">Voice & Multi-Language</div>
             <div style="display:flex;gap:8px;">
               <button id="btnVoiceFemale" class="action-btn primary" onclick="pickGender('female')">👩 Female (Baarish)</button>
               <button id="btnVoiceMale" class="action-btn" onclick="pickGender('male')">🤵 Male (Jarvis)</button>
             </div>
-            <label class="field-lbl">Speech & Recognition Language</label>
+            <label class="field-lbl">Spoken & Listening Language</label>
             <select id="selLang" onchange="saveVoicePrefs()">
               <option value="en-IN">🇮🇳 English (India / Hinglish)</option>
-              <option value="hi-IN">🇮🇳 Hindi (India)</option>
+              <option value="hi-IN">🇮🇳 Hindi (हिन्दी)</option>
+              <option value="te-IN">🇮🇳 Telugu (తెలుగు)</option>
+              <option value="ta-IN">🇮🇳 Tamil (தமிழ்)</option>
+              <option value="kn-IN">🇮🇳 Kannada (ಕನ್ನಡ)</option>
+              <option value="ml-IN">🇮🇳 Malayalam (മലയാളം)</option>
+              <option value="bn-IN">🇮🇳 Bengali (বাংলা)</option>
+              <option value="ur-PK">🇵🇰/🇮🇳 Urdu (اردو)</option>
               <option value="en-US">🇺🇸 English (US)</option>
               <option value="en-GB">🇬🇧 English (UK)</option>
+              <option value="es-ES">🇪🇸 Spanish (Español)</option>
+              <option value="fr-FR">🇫🇷 French (Français)</option>
             </select>
-            <label class="field-lbl">Voice Speed: <span id="speedVal">1.05x</span></label>
-            <input id="rangeSpeed" type="range" min="0.7" max="1.5" step="0.05" value="1.05" oninput="updateSpeedLabel(this.value)" onchange="saveVoicePrefs()" />
+            <label class="field-lbl">Voice Speed: <span id="speedVal">1.12x</span></label>
+            <input id="rangeSpeed" type="range" min="0.75" max="1.5" step="0.05" value="1.12" oninput="updateSpeedLabel(this.value)" onchange="saveVoicePrefs()" />
           </div>
 
           <div class="card glass">
-            <button class="action-btn primary" onclick="nativeCall('openConnect')">🔌 Connect Google AI / ChatGPT / OpenRouter</button>
+            <div class="card-title">AI Brain & Phone Permissions</div>
+            <button class="action-btn primary" onclick="nativeCall('openConnect')">🔌 Connect Google AI / ChatGPT / Groq</button>
             <button class="action-btn" onclick="nativeCall('openAccessibility')">🤖 Enable Finger Control (Accessibility)</button>
             <button class="action-btn" onclick="nativeCall('openPermissions')">🔧 Fix Lock-Screen / Battery / SMS</button>
           </div>
@@ -196,7 +206,7 @@
     <div id="voiceStateLabel" class="voice-badge">Listening...</div>
     <div class="orb-stage voice-stage">
       <div class="crystal-orb voice-orb">
-        <canvas id="voiceOrbCanvas" width="300" height="300"></canvas>
+        <canvas id="voiceOrbCanvas" width="320" height="320"></canvas>
         <svg class="holo-girl"><use href="#holo-girl"/></svg>
       </div>
       <div class="orb-pedestal voice-pedestal"></div>
