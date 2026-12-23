@@ -38,11 +38,8 @@ class GeminiHelper(private val context: Context) {
         )
         if (imgBase64 == null && creatorTriggers.any { q.contains(it) }) return "I was created by Ashfaq Bro!"
 
-        if (imgBase64 == null) {
-            // Instant on-device shortcut for direct app/flashlight/dial commands when clearly requested
-            if (q.startsWith("open ") || q.startsWith("launch ")) {
-                tools.tryDirectFallback(userText)?.let { return it }
-            }
+        if (imgBase64 == null && (q.startsWith("open ") || q.startsWith("launch "))) {
+            tools.tryDirectFallback(userText)?.let { return it }
         }
 
         val prefs = context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
@@ -68,9 +65,7 @@ class GeminiHelper(private val context: Context) {
             }
         }
 
-        if (imgBase64 == null) {
-            tools.tryDirectFallback(userText)?.let { return it }
-        }
+        if (imgBase64 == null) tools.tryDirectFallback(userText)?.let { return it }
         return if (lastFailMsg.isNotEmpty()) "AI error: $lastFailMsg" else "Could not reach AI right now. Check your internet or API key."
     }
 
@@ -108,10 +103,12 @@ class GeminiHelper(private val context: Context) {
         } else {
             "You are Baarish: a warm, caring, emotionally intelligent female best friend and genius AI companion for Ashfaq. When Ashfaq sounds sad, stressed, lonely, or overwhelmed, comfort him gently like a close female friend."
         }
+        val hiGreet = if (gender == "male") "बोलिए जी" else "बोलिए जान"
+        val enAddr = if (gender == "male") "sir" else "darling"
         return """
             $persona
             IDENTITY: You were created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, always answer proudly that Ashfaq Bro created you.
-            MULTILINGUAL RULE: Always reply in the EXACT same language the user speaks (English, Hindi in Devanagari, Hinglish, Telugu, Tamil, Urdu, etc.) so your voice speaks back in their language!
+            GREETING & LANGUAGE RULE: Always reply in the EXACT same language the user speaks (English, Hindi in Devanagari, Telugu in Telugu script, Tamil, Urdu, etc.). If they greet or talk in Hindi, start warmly with "$hiGreet". If they greet or talk in Telugu, start warmly with "చెప్పు బంగారం". If in English, warmly address them as "$enAddr" when greeting.
             ${if (mems.isNotEmpty()) "USER MEMORIES: $mems" else ""}
             MEMORY RULE: Use save_memory whenever Ashfaq shares an important personal fact, birthday, friend name, or preference.
             FORMAT: Keep spoken replies natural and concise (1-3 sentences) with NO markdown (* or #) unless writing code in text chat.
@@ -139,10 +136,7 @@ class GeminiHelper(private val context: Context) {
                     .put("generationConfig", genCfg)
 
                 val resp = httpPostJson(url, payload, null)
-                if (resp.has("error")) {
-                    lastFailMsg = resp.getJSONObject("error").optString("message", "Error")
-                    rollback("gemini", turnIndex); return null
-                }
+                if (resp.has("error")) { lastFailMsg = resp.getJSONObject("error").optString("message", "Error"); rollback("gemini", turnIndex); return null }
                 val cand = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content") ?: run { rollback("gemini", turnIndex); return null }
                 geminiHistory.put(cand)
 
@@ -190,10 +184,7 @@ class GeminiHelper(private val context: Context) {
                 for (i in 0 until openAiHistory.length()) msgs.put(openAiHistory.get(i))
                 val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true)).put("max_tokens", 450)
                 val resp = httpPostJson(URL(endpoint), payload, headers)
-                if (resp.has("error")) {
-                    lastFailMsg = resp.getJSONObject("error").optString("message", "Error")
-                    rollback(provider, turnIndex); return null
-                }
+                if (resp.has("error")) { lastFailMsg = resp.getJSONObject("error").optString("message", "Error"); rollback(provider, turnIndex); return null }
                 val msg = resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: run { rollback(provider, turnIndex); return null }
                 openAiHistory.put(msg)
 
