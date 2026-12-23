@@ -15,6 +15,7 @@ class GeminiHelper(private val context: Context) {
     private val geminiHistory = JSONArray()
     private val openAiHistory = JSONArray()
     private var lastProvider = ""
+    private var lastFailMsg = ""
     private val tools = PhoneTools(context)
 
     fun clearHistory() {
@@ -37,12 +38,20 @@ class GeminiHelper(private val context: Context) {
         )
         if (imgBase64 == null && creatorTriggers.any { q.contains(it) }) return "I was created by Ashfaq Bro!"
 
+        if (imgBase64 == null) {
+            // Instant on-device shortcut for direct app/flashlight/dial commands when clearly requested
+            if (q.startsWith("open ") || q.startsWith("launch ")) {
+                tools.tryDirectFallback(userText)?.let { return it }
+            }
+        }
+
         val prefs = context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
         val provider = prefs.getString("active_provider", "gemini") ?: "gemini"
         val model = prefs.getString("active_model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
         val apiKey = prefs.getString("key_$provider", null)?.takeIf { it.isNotEmpty() } ?: fallbackKey
 
         if (provider != lastProvider) { clearHistory(); lastProvider = provider }
+        lastFailMsg = ""
 
         val primaryResult = tryProviderWithFallbacks(provider, apiKey, model, userText, imgBase64, mime)
         if (primaryResult != null) return primaryResult
@@ -61,17 +70,15 @@ class GeminiHelper(private val context: Context) {
 
         if (imgBase64 == null) {
             tools.tryDirectFallback(userText)?.let { return it }
-            return tools.openGoogleSearch(userText)
         }
-        return "AI servers are busy right now. Please try again in a moment."
+        return if (lastFailMsg.isNotEmpty()) "AI error: $lastFailMsg" else "Could not reach AI right now. Check your internet or API key."
     }
 
     private fun tryProviderWithFallbacks(provider: String, apiKey: String, primaryModel: String, userText: String, imgB64: String?, mime: String?): String? {
         val modelsToTry = if (provider == "gemini") {
             listOf(primaryModel, "gemini-3.5-flash-lite", "gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash").distinct()
-        } else {
-            listOf(primaryModel)
-        }
+        } else listOf(primaryModel)
+
         for (m in modelsToTry) {
             val snap = if (provider == "gemini") geminiHistory.length() else openAiHistory.length()
             try {
@@ -79,9 +86,9 @@ class GeminiHelper(private val context: Context) {
                 else runOpenAiLoop(provider, apiKey, m, userText, imgB64, mime)
                 if (res != null) return res
             } catch (_: UnknownHostException) {
-                rollback(provider, snap); return null
-            } catch (_: Exception) {
-                rollback(provider, snap)
+                rollback(provider, snap); lastFailMsg = "No internet connection."; return null
+            } catch (e: Exception) {
+                rollback(provider, snap); lastFailMsg = e.localizedMessage ?: "Connection failed"
             }
         }
         return null
@@ -95,6 +102,7 @@ class GeminiHelper(private val context: Context) {
     private fun systemPromptText(): String {
         val prefs = context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
         val gender = prefs.getString("voice_gender", "female") ?: "female"
+        val mems = tools.getAllMemories()
         val persona = if (gender == "male") {
             "You are Baarish (Jarvis mode): an ultra-smart, composed, witty, proactive genius AI assistant like Tony Stark's JARVIS serving Ashfaq."
         } else {
@@ -103,10 +111,12 @@ class GeminiHelper(private val context: Context) {
         return """
             $persona
             IDENTITY: You were created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, always answer proudly that Ashfaq Bro created you.
-            LANGUAGE: Match the user's language naturally (English, Hindi, or Hinglish).
+            MULTILINGUAL RULE: Always reply in the EXACT same language the user speaks (English, Hindi in Devanagari, Hinglish, Telugu, Tamil, Urdu, etc.) so your voice speaks back in their language!
+            ${if (mems.isNotEmpty()) "USER MEMORIES: $mems" else ""}
+            MEMORY RULE: Use save_memory whenever Ashfaq shares an important personal fact, birthday, friend name, or preference.
             FORMAT: Keep spoken replies natural and concise (1-3 sentences) with NO markdown (* or #) unless writing code in text chat.
-            FINGER & PHONE CONTROL: Use dial_number (to open dialing pad with a number typed or dial raw digits), open_app, open_youtube, compose_email, read_screen, tap_id, tap_element, tap_coordinates, type_text (submit=true), swipe_screen, press_navigation, make_call (speakerphone=true for loudspeaker), send_sms, open_whatsapp, web_search, get_weather, get_device_status, set_alarm, set_timer, toggle_flashlight, media_control.
-            SAFETY: Before make_call, send_sms, open_whatsapp, compose_email, or tapping Send/Pay/Delete buttons, ask a quick confirmation unless already confirmed. (Opening the dialing pad with dial_number call_now=false or opening an app like YouTube/WhatsApp needs NO confirmation—do it right away!)
+            FINGER & PHONE CONTROL: Use open_app, open_youtube, dial_number, compose_email, read_screen, tap_id, tap_element, tap_coordinates, type_text (submit=true), swipe_screen, press_navigation, make_call (speakerphone=true for loudspeaker), send_sms, open_whatsapp, web_search, get_weather, get_device_status, set_alarm, set_timer, toggle_flashlight, media_control.
+            SAFETY: Before make_call, send_sms, open_whatsapp, compose_email, or tapping Send/Pay/Delete buttons, ask a quick confirmation unless already confirmed. Opening apps or dialing pad needs NO confirmation.
         """.trimIndent()
     }
 
@@ -121,9 +131,7 @@ class GeminiHelper(private val context: Context) {
             for (step in 0..7) {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
                 val genCfg = JSONObject().put("maxOutputTokens", 450)
-                if (model == "gemini-3.5-flash-lite") {
-                    genCfg.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
-                }
+                if (model == "gemini-3.5-flash-lite") genCfg.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
                 val payload = JSONObject()
                     .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPromptText()))))
                     .put("contents", geminiHistory)
@@ -131,11 +139,14 @@ class GeminiHelper(private val context: Context) {
                     .put("generationConfig", genCfg)
 
                 val resp = httpPostJson(url, payload, null)
-                if (resp.has("error")) return null
-                val cand = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content") ?: return null
+                if (resp.has("error")) {
+                    lastFailMsg = resp.getJSONObject("error").optString("message", "Error")
+                    rollback("gemini", turnIndex); return null
+                }
+                val cand = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content") ?: run { rollback("gemini", turnIndex); return null }
                 geminiHistory.put(cand)
 
-                val rParts = cand.optJSONArray("parts") ?: return null
+                val rParts = cand.optJSONArray("parts") ?: return "Empty reply."
                 val fnResps = JSONArray(); val out = StringBuilder()
                 for (i in 0 until rParts.length()) {
                     val p = rParts.getJSONObject(i)
@@ -179,8 +190,11 @@ class GeminiHelper(private val context: Context) {
                 for (i in 0 until openAiHistory.length()) msgs.put(openAiHistory.get(i))
                 val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true)).put("max_tokens", 450)
                 val resp = httpPostJson(URL(endpoint), payload, headers)
-                if (resp.has("error")) return null
-                val msg = resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: return null
+                if (resp.has("error")) {
+                    lastFailMsg = resp.getJSONObject("error").optString("message", "Error")
+                    rollback(provider, turnIndex); return null
+                }
+                val msg = resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: run { rollback(provider, turnIndex); return null }
                 openAiHistory.put(msg)
 
                 val tcs = msg.optJSONArray("tool_calls")
