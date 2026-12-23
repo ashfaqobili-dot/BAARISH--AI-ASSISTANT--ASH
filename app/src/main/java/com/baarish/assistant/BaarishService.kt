@@ -12,17 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.SweepGradient
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -37,7 +27,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -51,7 +40,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Calendar
 import kotlin.math.abs
-import kotlin.math.sin
 
 class BaarishService : Service() {
 
@@ -139,9 +127,7 @@ class BaarishService : Service() {
         catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
     }
 
-    @Synchronized private fun stopVosk() {
-        try { voskSvc?.stop(); voskSvc?.shutdown() } catch (_: Exception) {} finally { voskSvc = null }
-    }
+    @Synchronized private fun stopVosk() { try { voskSvc?.stop(); voskSvc?.shutdown() } catch (_: Exception) {} finally { voskSvc = null } }
 
     private fun checkWake(jsonStr: String?, key: String, isFinal: Boolean) {
         if (jsonStr.isNullOrEmpty() || waking || inOverlay) return
@@ -195,9 +181,7 @@ class BaarishService : Service() {
         }
     }
 
-    private fun playChime() {
-        try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {}
-    }
+    private fun playChime() { try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {} }
 
     private fun startOverlay() {
         inOverlay = true; silCnt = 0; showGirlOverlay()
@@ -245,12 +229,7 @@ class BaarishService : Service() {
                         val key = getKey()
                         Thread {
                             val r = gemini.sendMessage(key, u)
-                            mh.post {
-                                if (inOverlay) {
-                                    if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
-                                    speakBg(r, false)
-                                }
-                            }
+                            mh.post { if (inOverlay) { if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show(); speakBg(r, false) } }
                         }.start()
                     }
                 })
@@ -273,13 +252,11 @@ class BaarishService : Service() {
         if (edgeView == null) {
             val ep = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT)
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
             val ev = EdgeGlowView(this); edgeView = ev
             try { wm?.addView(ev, ep) } catch (_: Exception) { edgeView = null }
         }
-        val w = (148 * d).toInt(); val h = (184 * d).toInt()
-        val p = WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        val p = WindowManager.LayoutParams((148 * d).toInt(), (184 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; x = 0; y = (12 * d).toInt() }
         val girl = AnimePopupView(this)
@@ -320,55 +297,12 @@ class BaarishService : Service() {
 
     override fun onDestroy() { isRunning = false; endOverlay(); voice.shutdown(); stopVosk(); model?.close(); model = null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
+}
 
-    inner class EdgeGlowView(ctx: Context) : View(ctx) {
-        var state = "LISTENING"
-        private var phase = 0f
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-        private val cols = intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#3B82F6"), Color.parseColor("#EC4899"), Color.parseColor("#A855F7"), Color.parseColor("#00E5FF"))
-        private val mat = Matrix()
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val w = width.toFloat(); val h = height.toFloat()
-            if (w <= 0f || h <= 0f) return
-            phase = (phase + if (state == "THINKING") 4.5f else 2.4f) % 360f
-            val shader = SweepGradient(w / 2f, h / 2f, cols, null)
-            mat.setRotate(phase, w / 2f, h / 2f); shader.setLocalMatrix(mat)
-            paint.shader = shader
-            val d = resources.displayMetrics.density
-            for (i in 0..2) {
-                paint.strokeWidth = (18f - i * 5f) * d; paint.alpha = 45 + i * 55
-                canvas.drawRoundRect(RectF(0f, 0f, w, h), 24f * d, 24f * d, paint)
-            }
-            postInvalidateOnAnimation()
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED && context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getBoolean("service_enabled", false)) {
+            ContextCompat.startForegroundService(context, Intent(context, BaarishService::class.java).apply { action = BaarishService.ACTION_START })
         }
     }
-
-    inner class AnimePopupView(ctx: Context) : View(ctx) {
-        var state = "LISTENING"
-        private var t = 0f
-        private var mouthPulse = 0f
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val path = Path()
-
-        fun pulseMouth() { mouthPulse = 1f }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val w = width.toFloat(); val h = height.toFloat()
-            if (w <= 0f) return
-            t += 0.045f; mouthPulse *= 0.84f
-            val u = w / 200f; val bob = sin(t * 2f) * 3.5f * u; val blink = (t % 3.8f) > 3.62f
-
-            val auraCol = when (state) { "THINKING" -> "#AAA855F7"; "SPEAKING" -> "#AA10B981"; else -> "#AA00E5FF" }
-            p.shader = RadialGradient(100f * u, 115f * u + bob, 92f * u, Color.parseColor(auraCol), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            canvas.drawCircle(100f * u, 115f * u + bob, 92f * u, p); p.shader = null
-
-            canvas.save(); canvas.translate(0f, bob)
-            p.shader = LinearGradient(60f * u, 30f * u, 140f * u, 165f * u, Color.parseColor("#38BDF8"), Color.parseColor("#7C3AED"), Shader.TileMode.CLAMP)
-            path.reset(); path.moveTo(58f * u, 60f * u); path.quadTo(44f * u, 118f * u, 54f * u, 158f * u)
-            path.lineTo(146f * u, 158f * u); path.quadTo(156f * u, 118f * u, 142f * u, 60f * u)
-            path.quadTo(100f * u, 20f * u, 58f * u, 60f * u); path.close(); canvas.drawPath(path, p); p.shader = null
-
-            p.shader = LinearGradient(70f * u, 1
+}
