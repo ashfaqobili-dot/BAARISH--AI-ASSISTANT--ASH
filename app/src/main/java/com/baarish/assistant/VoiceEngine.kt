@@ -14,13 +14,19 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = TextToSpeech(context.applicationContext, this)
     private var ttsReady = false
     private var pendingDoneCallback: (() -> Unit)? = null
+    var onSpeechWord: (() -> Unit)? = null
     @Volatile private var cancelled = false
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) return
         applyAndroidSettings(null)
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
+            override fun onStart(utteranceId: String?) {
+                mainHandler.post { if (!cancelled) onSpeechWord?.invoke() }
+            }
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                mainHandler.post { if (!cancelled) onSpeechWord?.invoke() }
+            }
             override fun onDone(utteranceId: String?) {
                 val cb = pendingDoneCallback; pendingDoneCallback = null
                 mainHandler.post { if (!cancelled) cb?.invoke() }
@@ -58,22 +64,16 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
 
         val gender = prefs.getString("voice_gender", "female") ?: "female"
         val speed = prefs.getFloat("tts_speed", 1.12f)
+        val matching = tts?.voices?.filter { it.locale.language == loc.language && !it.isNetworkConnectionRequired }?.sortedBy { it.name } ?: emptyList()
 
-        val matchingVoices = tts?.voices?.filter {
-            it.locale.language == loc.language && !it.isNetworkConnectionRequired
-        }?.sortedBy { it.name } ?: emptyList()
-
-        if (matchingVoices.isNotEmpty()) {
+        if (matching.isNotEmpty()) {
             val picked = if (gender == "male") {
-                matchingVoices.firstOrNull { it.name.contains("male", true) || it.name.contains("end", true) || it.name.contains("ene", true) }
-                    ?: matchingVoices.last()
+                matching.firstOrNull { it.name.contains("male", true) || it.name.contains("end", true) || it.name.contains("ene", true) } ?: matching.last()
             } else {
-                matchingVoices.firstOrNull { it.name.contains("female", true) || it.name.contains("enc", true) || it.name.contains("ena", true) }
-                    ?: matchingVoices.first()
+                matching.firstOrNull { it.name.contains("female", true) || it.name.contains("enc", true) || it.name.contains("ena", true) } ?: matching.first()
             }
             tts?.voice = picked
         }
-
         tts?.setSpeechRate(speed)
         tts?.setPitch(if (gender == "male") 0.85f else 1.08f)
     }
