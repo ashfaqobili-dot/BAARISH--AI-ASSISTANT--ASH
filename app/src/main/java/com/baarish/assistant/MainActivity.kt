@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         geminiHelper = GeminiHelper(this)
-        voiceEngine = VoiceEngine(this)
+        voiceEngine = VoiceEngine(this).apply { onSpeechWord = { callJs("window.onMouthPulse && window.onMouthPulse()") } }
         webView = findViewById(R.id.webView)
         setupWebView()
         requestBasicPermissions()
@@ -292,7 +292,7 @@ class MainActivity : AppCompatActivity() {
             if (muted) { destroyRecognizer(); voiceEngine.stop(); callJs("window.onAiStateChange('IDLE')") }
             else if (inConversation) startListeningForUser()
         }
-        @JavascriptInterface fun speakText(text: String) = mainHandler.post { voiceEngine.speak(text) }
+        @JavascriptInterface fun speakText(text: String) = mainHandler.post { voiceEngine.speak(text) { callJs("window.onAiStateChange('IDLE')") } }
         @JavascriptInterface fun copyText(text: String) = mainHandler.post { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Baarish", text)) }
         @JavascriptInterface fun toggleWakeService() = mainHandler.post { toggleBackgroundService() }
         @JavascriptInterface fun openConnect() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
