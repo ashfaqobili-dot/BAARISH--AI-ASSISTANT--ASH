@@ -18,7 +18,7 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) return
-        applyAndroidSettings()
+        applyAndroidSettings(null)
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
@@ -34,14 +34,30 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
         ttsReady = true
     }
 
-    fun applyAndroidSettings() {
-        val langTag = prefs.getString("speech_lang", "en-IN") ?: "en-IN"
-        val loc = Locale.forLanguageTag(langTag)
+    private fun detectLocaleForText(text: String?): Locale {
+        if (!text.isNullOrEmpty()) {
+            for (ch in text) {
+                when (ch.code) {
+                    in 0x0900..0x097F -> return Locale("hi", "IN")
+                    in 0x0C00..0x0C7F -> return Locale("te", "IN")
+                    in 0x0B80..0x0BFF -> return Locale("ta", "IN")
+                    in 0x0C80..0x0CFF -> return Locale("kn", "IN")
+                    in 0x0D00..0x0D7F -> return Locale("ml", "IN")
+                    in 0x0980..0x09FF -> return Locale("bn", "IN")
+                    in 0x0600..0x06FF -> return Locale("ur", "PK")
+                }
+            }
+        }
+        return Locale.forLanguageTag(prefs.getString("speech_lang", "en-IN") ?: "en-IN")
+    }
+
+    fun applyAndroidSettings(sampleText: String? = null) {
+        val loc = detectLocaleForText(sampleText)
         val res = tts?.setLanguage(loc)
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
 
         val gender = prefs.getString("voice_gender", "female") ?: "female"
-        val speed = prefs.getFloat("tts_speed", 1.08f)
+        val speed = prefs.getFloat("tts_speed", 1.12f)
 
         val matchingVoices = tts?.voices?.filter {
             it.locale.language == loc.language && !it.isNetworkConnectionRequired
@@ -70,20 +86,16 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
         mainHandler.post {
             if (cancelled) return@post
             if (!ttsReady) { onDone?.invoke(); return@post }
-            applyAndroidSettings()
+            applyAndroidSettings(clean)
             pendingDoneCallback = onDone
             tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "TTS_${System.currentTimeMillis()}")
         }
     }
 
     fun stop() {
-        cancelled = true
-        pendingDoneCallback = null
+        cancelled = true; pendingDoneCallback = null
         try { tts?.stop() } catch (_: Exception) {}
     }
 
-    fun shutdown() {
-        stop()
-        try { tts?.shutdown() } catch (_: Exception) {}
-    }
+    fun shutdown() { stop(); try { tts?.shutdown() } catch (_: Exception) {} }
 }
