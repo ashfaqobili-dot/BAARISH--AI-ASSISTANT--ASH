@@ -6,16 +6,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.provider.AlarmClock
-import android.provider.ContactsContract
-import android.telephony.SmsManager
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -26,16 +20,7 @@ import java.util.Locale
 
 class PhoneTools(private val context: Context) {
 
-    private val mh = Handler(Looper.getMainLooper())
     private val memPrefs by lazy { context.getSharedPreferences("baarish_memory", Context.MODE_PRIVATE) }
-
-    private fun safeStart(intent: Intent) {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        mh.post {
-            val l = BaarishAccessibilityService.instance ?: context
-            try { l.startActivity(intent) } catch (_: Exception) { try { context.startActivity(intent) } catch (_: Exception) {} }
-        }
-    }
 
     fun getAllMemories(): String {
         val all = memPrefs.all
@@ -91,8 +76,8 @@ class PhoneTools(private val context: Context) {
                 val digits = args.optString("phone_number").replace(Regex("[^0-9+*#]"), "")
                 if (digits.isEmpty()) return "No valid phone number found."
                 if (args.optBoolean("call_now", false) && ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-                    safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$digits"))); "Calling $digits now."
-                } else { safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))); "Opened dialing pad with $digits." }
+                    ContactTools.safeStart(context, Intent(Intent.ACTION_CALL, Uri.parse("tel:$digits"))); "Calling $digits now."
+                } else { ContactTools.safeStart(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))); "Opened dialing pad with $digits." }
             }
             "web_search" -> NetTools.webSearch(args.optString("query"), provider, apiKey)
             "get_weather" -> NetTools.fetchWeather(args.optString("city"))
@@ -103,12 +88,12 @@ class PhoneTools(private val context: Context) {
             }
             "set_alarm" -> {
                 val h = args.optInt("hour", 7).coerceIn(0, 23); val m = args.optInt("minute", 0).coerceIn(0, 59)
-                safeStart(Intent(AlarmClock.ACTION_SET_ALARM).apply { putExtra(AlarmClock.EXTRA_HOUR, h); putExtra(AlarmClock.EXTRA_MINUTES, m); putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish")); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
+                ContactTools.safeStart(context, Intent(AlarmClock.ACTION_SET_ALARM).apply { putExtra(AlarmClock.EXTRA_HOUR, h); putExtra(AlarmClock.EXTRA_MINUTES, m); putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish")); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
                 String.format(Locale.US, "Alarm set for %02d:%02d.", h, m)
             }
             "set_timer" -> {
                 val sec = args.optInt("seconds", 60).coerceAtLeast(1)
-                safeStart(Intent(AlarmClock.ACTION_SET_TIMER).apply { putExtra(AlarmClock.EXTRA_LENGTH, sec); putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish")); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
+                ContactTools.safeStart(context, Intent(AlarmClock.ACTION_SET_TIMER).apply { putExtra(AlarmClock.EXTRA_LENGTH, sec); putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Baarish")); putExtra(AlarmClock.EXTRA_SKIP_UI, true) })
                 "Timer set for $sec seconds."
             }
             "toggle_flashlight" -> {
@@ -124,15 +109,15 @@ class PhoneTools(private val context: Context) {
                 val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)); "Done."
             }
-            "open_app" -> launchApp(args.optString("app_name"))
+            "open_app" -> ContactTools.launchApp(context, args.optString("app_name"))
             "open_youtube" -> {
                 val q = args.optString("query")
                 val yt = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).apply { setPackage("com.google.android.youtube") }
-                safeStart(if (context.packageManager.resolveActivity(yt, 0) != null) yt else Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")))
+                ContactTools.safeStart(context, if (context.packageManager.resolveActivity(yt, 0) != null) yt else Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")))
                 try { Thread.sleep(1000) } catch (_: Exception) {}; "Opened YouTube search for '$q'."
             }
             "compose_email" -> {
-                safeStart(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(args.optString("to_email"))}?subject=${Uri.encode(args.optString("subject"))}&body=${Uri.encode(args.optString("body"))}")))
+                ContactTools.safeStart(context, Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(args.optString("to_email"))}?subject=${Uri.encode(args.optString("subject"))}&body=${Uri.encode(args.optString("body"))}")))
                 "Opened email compose window."
             }
             "read_screen" -> acc?.readScreenSummary() ?: "Screen Control (Accessibility) is OFF."
@@ -143,7 +128,7 @@ class PhoneTools(private val context: Context) {
             "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", ""), args.optBoolean("submit", false)) == true) "Typed." else "No input field."
             "scroll_screen" -> if (acc?.scrollScreen(args.optString("direction", "down")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Scrolled." } else "Could not scroll."
             "press_navigation" -> { if (acc == null) return "Screen Control is OFF."; acc.pressNav(args.optString("action", "back")); "Done." }
-            "make_call", "send_sms", "open_whatsapp" -> contactTool(name, args)
+            "make_call", "send_sms", "open_whatsapp" -> ContactTools.contactTool(context, name, args)
             else -> "Unknown tool."
         }
     }
@@ -157,86 +142,16 @@ class PhoneTools(private val context: Context) {
         if (q.contains("weather") && q.contains(" in ")) { val city = q.substringAfter(" in ").trim(' ', '?', '.', '!').split(" ").take(2).joinToString(" "); if (city.isNotEmpty()) return NetTools.fetchWeather(city) }
         if (q.contains("youtube")) {
             val s = q.substringAfter("search ", "").ifEmpty { q.substringAfter("play ", "") }.replace("on youtube", "").trim()
-            return if (s.isNotEmpty() && !s.contains("youtube")) execute("open_youtube", JSONObject().put("query", s), "", "") else launchApp("youtube")
+            return if (s.isNotEmpty() && !s.contains("youtube")) execute("open_youtube", JSONObject().put("query", s), "", "") else ContactTools.launchApp(context, "youtube")
         }
         if (q.startsWith("call ") || q.contains(" ko call")) {
             val spk = q.contains("speaker") || q.contains("loudspeaker")
             val name = q.replace("loudspeaker mein", "").replace("on speakerphone", "").replace("on speaker", "").replace("loudspeaker", "").replace("speaker", "").replace("ko call karo", "").replace("ko call", "").removePrefix("call ").replace("please", "").trim()
-            if (name.isNotEmpty()) return contactTool("make_call", JSONObject().put("contact_name", name).put("speakerphone", spk))
+            if (name.isNotEmpty()) return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", name).put("speakerphone", spk))
         }
         if (q.contains("next song") || q.contains("next track")) return execute("media_control", JSONObject().put("action", "next"), "", "")
         if (q.contains("pause music") || q.contains("pause song")) return execute("media_control", JSONObject().put("action", "pause"), "", "")
-        if (q.startsWith("open ") || q.startsWith("launch ")) return launchApp(q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim())
+        if (q.startsWith("open ") || q.startsWith("launch ")) return ContactTools.launchApp(context, q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim())
         return null
     }
-
-    @Suppress("DEPRECATION") private fun setLegacySpeaker(am: AudioManager) { am.isSpeakerphoneOn = true }
-    @Suppress("DEPRECATION") private fun getLegacySms(): SmsManager = SmsManager.getDefault()
-
-    private fun enableSpeakerAfterDial() {
-        Thread {
-            try {
-                Thread.sleep(1900)
-                val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                am.mode = AudioManager.MODE_IN_COMMUNICATION
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let { am.setCommunicationDevice(it) }
-                else setLegacySpeaker(am)
-            } catch (_: Exception) {}
-        }.start()
-    }
-
-    private fun launchApp(query: String): String {
-        val cleaned = query.trim().lowercase().removePrefix("my ").removePrefix("the ").removeSuffix(" app").trim()
-        val q = when (cleaned) { "yt" -> "youtube"; "wa", "whats app" -> "whatsapp"; "mail", "mails", "email" -> "gmail"; "dialer", "dialing pad", "dialpad" -> "phone"; else -> cleaned }
-        val pm = context.packageManager
-        val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-        val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == q } ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(q) } ?: return "App '$query' not found."
-        val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return "Cannot open ${match.loadLabel(pm)}."
-        safeStart(launch); try { Thread.sleep(1000) } catch (_: Exception) {}
-        return "Opened ${match.loadLabel(pm)}."
-    }
-
-    private fun contactTool(name: String, args: JSONObject): String {
-        val rawInput = args.optString("contact_name").trim()
-        val rawDigits = rawInput.replace(Regex("[^0-9+*#]"), "")
-        if (name == "make_call" && rawDigits.length >= 7 && rawInput.none { it.isLetter() }) {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
-            val spk = args.optBoolean("speakerphone", false)
-            safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$rawDigits"))); if (spk) enableSpeakerAfterDial()
-            return "Calling $rawDigits now."
-        }
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "Contacts permission not granted."
-        val q = rawInput.lowercase()
-        val exact = mutableListOf<Pair<String, String>>(); val starts = mutableListOf<Pair<String, String>>(); val contains = mutableListOf<Pair<String, String>>(); val seen = mutableSetOf<String>()
-        context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
-            val ni = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME); val numi = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (c.moveToNext()) {
-                val n = c.getString(ni) ?: continue; val num = c.getString(numi) ?: continue; val l = n.lowercase()
-                if (seen.add(l)) when { l == q -> exact.add(n to num); l.startsWith(q) -> starts.add(n to num); l.contains(q) -> contains.add(n to num) }
-            }
-        }
-        val matches = when { exact.isNotEmpty() -> exact; starts.isNotEmpty() -> starts; else -> contains }
-        if (matches.isEmpty()) return "No contact found matching '$q'."
-        if (matches.size > 1) return "Multiple contacts matched: ${matches.take(4).joinToString(", ") { it.first }}. Ask which one."
-        val (mName, num) = matches.first(); val msg = args.optString("message").trim()
-        return when (name) {
-            "make_call" -> {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
-                val spk = args.optBoolean("speakerphone", false)
-                safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num"))); if (spk) enableSpeakerAfterDial()
-                if (spk) "Calling $mName on speakerphone." else "Calling $mName now."
-            }
-            "send_sms" -> {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return "SMS permission not granted."
-                try {
-                    val sm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) context.getSystemService(SmsManager::class.java) else getLegacySms()
-                    if (msg.length > 160) sm.sendMultipartTextMessage(num, null, sm.divideMessage(msg), null, null) else sm.sendTextMessage(num, null, msg, null, null)
-                    "SMS sent to $mName."
-                } catch (_: Exception) { "Could not send SMS. Enable Allow restricted settings for Baarish." }
-            }
-            else -> {
-                var d = num.replace(Regex("[^0-9+]"), "").removePrefix("+")
-                if (d.length == 10) d = "91$d" else if (d.startsWith("0") && d.length == 11) d = "91" + d.substring(1)
-                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$d&text=${Uri.encode(msg)}")))
-                val acc = BaarishAccessibilityService.instance
-                if (acc != null &&
+}
