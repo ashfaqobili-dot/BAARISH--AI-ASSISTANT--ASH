@@ -1,9 +1,6 @@
 package com.baarish.assistant
 
 import android.Manifest
-import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
-import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,9 +12,21 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.SweepGradient
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -30,8 +39,8 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -43,6 +52,8 @@ import org.vosk.android.SpeechService
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 class BaarishService : Service() {
 
@@ -62,8 +73,8 @@ class BaarishService : Service() {
     private lateinit var voice: VoiceEngine
     private var stt: SpeechRecognizer? = null
     private var wm: WindowManager? = null
-    private var popOrb: TextView? = null
-    private var orbAnim: ObjectAnimator? = null
+    private var edgeView: EdgeGlowView? = null
+    private var popOrb: PlasmaOrbView? = null
     @Volatile private var waking = false
     private var inOverlay = false
     private var silCnt = 0
@@ -75,7 +86,7 @@ class BaarishService : Service() {
         override fun onFinalResult(h: String?) = checkWake(h, "text", true)
         override fun onError(e: Exception?) {
             stopVosk(); setNotif("Mic retrying...")
-            if (isRunning && !waking && !inOverlay) mh.postDelayed({ startVosk() }, 1200)
+            if (isRunning && !waking && !inOverlay) mh.postDelayed({ startVosk() }, 900)
         }
         override fun onTimeout() {}
     }
@@ -95,7 +106,7 @@ class BaarishService : Service() {
             ACTION_PAUSE -> { endOverlay(); stopVosk(); return START_STICKY }
             ACTION_RESUME -> { waking = false; if (!inOverlay) startVosk(); return START_STICKY }
             else -> {
-                val n = mkNotif("Starting 'Rain / Hey Baarish'...")
+                val n = mkNotif("Starting 'Rain / Baby / Bro'...")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
                 isRunning = true; waking = false; initVosk(); return START_STICKY
             }
@@ -125,7 +136,7 @@ class BaarishService : Service() {
         val m = model ?: return
         if (voskSvc != null || inOverlay) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain' or 'Hey Baarish'") }
+        try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain', 'Baby', or 'Bro'") }
         catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
     }
 
@@ -139,13 +150,13 @@ class BaarishService : Service() {
         if (txt.isEmpty()) return
         lastHeardDebug = txt
         val now = System.currentTimeMillis()
-        if (isFinal || now - lastNotif > 1600) { lastNotif = now; setNotif("✅ Active (Heard: \"$txt\")") }
-        val wakes = listOf("hey rain", "hey reign", "hi rain", "a rain", "hey ray", "hey brain", "hey train", "hey lane",
-            "hey baarish", "hey barish", "baarish", "barish", "bareesh", "bi racial", "biracial", "riches", "bearish",
-            "hey irish", "irish", "by rich", "buy rich", "my rich", "hey rich", "hi rich", "hey parish", "parish",
-            "hey perish", "perish", "hey varish", "relish", "radish", "hey bash", "a barish", "hi barish", "hey boris",
-            "hey barry", "hey harish", "hey paresh", "hey polish", "hey british", "hey body", "hey buddies")
-        if (wakes.any { txt.contains(it) } || txt.split(Regex("\\s+")).any { it in listOf("rain", "reign", "rane") }) triggerWake()
+        if (isFinal || now - lastNotif > 1500) { lastNotif = now; setNotif("✅ Active (Heard: \"$txt\")") }
+
+        val phrases = listOf("hey rain", "hey reign", "hi rain", "hey baby", "ok baby", "hey bro", "ok bro",
+            "hey baarish", "hey barish", "baarish", "barish", "bareesh", "bi racial", "biracial", "riches", "bearish", "hey irish")
+        val exactWords = setOf("rain", "reign", "rane", "baby", "babies", "bro", "grow", "pro")
+        val words = txt.split(Regex("\\s+"))
+        if (phrases.any { txt.contains(it) } || words.any { it in exactWords }) triggerWake()
     }
 
     private fun triggerWake() {
@@ -174,35 +185,42 @@ class BaarishService : Service() {
         return p.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (p.getString("gemini_key", "") ?: "")
     }
 
+    private fun playChime() {
+        try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {}
+    }
+
     private fun startOverlay() {
         inOverlay = true; silCnt = 0; showOrbOverlay()
         if (getKey().isEmpty()) { speakBg("Please open Baarish and connect your AI key.", true); return }
-        mh.postDelayed({ if (inOverlay) speakBg("Yes?", false) }, 80)
+        playChime()
+        mh.postDelayed({ if (inOverlay) listenBg() }, 50)
     }
 
     private fun speakBg(text: String, stopAfter: Boolean) {
         val clean = text.replace("*", "").replace("#", "")
-        updOrb("SPEAKING")
+        setOrbState("SPEAKING")
         voice.speak(clean) { if (stopAfter || !inOverlay) finishOverlay() else listenBg() }
     }
 
     private fun listenBg() {
         if (!inOverlay) return
-        updOrb("LISTENING"); dropStt()
+        setOrbState("LISTENING"); dropStt()
         mh.postDelayed({
             if (!inOverlay) return@postDelayed
             stt = SpeechRecognizer.createSpeechRecognizer(this).apply {
                 setRecognitionListener(object : AndroidSpeechListener {
                     override fun onReadyForSpeech(p: Bundle?) {}
                     override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(r: Float) {}
                     override fun onBufferReceived(b: ByteArray?) {}
-                    override fun onEndOfSpeech() { updOrb("THINKING") }
+                    override fun onPartialResults(p: Bundle?) {}
+                    override fun onEvent(e: Int, p: Bundle?) {}
+                    override fun onRmsChanged(r: Float) { popOrb?.audioBoost = ((r + 2f) / 12f).coerceIn(0.05f, 1f) }
+                    override fun onEndOfSpeech() { setOrbState("THINKING") }
                     override fun onError(err: Int) {
                         if (!inOverlay) return
                         when (err) {
                             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                                silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else speakBg("Say that again?", false)
+                                silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else { playChime(); listenBg() }
                             }
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> listenBg()
                             else -> { endOverlay(); launchFull() }
@@ -212,7 +230,7 @@ class BaarishService : Service() {
                         if (!inOverlay) return
                         val u = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim() ?: ""
                         if (u.isEmpty()) { silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else listenBg(); return }
-                        silCnt = 0; updOrb("THINKING")
+                        silCnt = 0; setOrbState("THINKING")
                         val l = u.lowercase()
                         if (l in listOf("bye", "goodbye", "stop", "exit") || l.contains("bye baarish") || l.contains("that's all")) { inOverlay = false; speakBg("Okay, call me anytime!", true); return }
                         val key = getKey()
@@ -220,23 +238,21 @@ class BaarishService : Service() {
                             val r = gemini.sendMessage(key, u)
                             mh.post {
                                 if (inOverlay) {
-                                    if (r.startsWith("API error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
+                                    if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
                                     speakBg(r, false)
                                 }
                             }
                         }.start()
                     }
-                    override fun onPartialResults(p: Bundle?) {}
-                    override fun onEvent(e: Int, p: Bundle?) {}
                 })
             }
             val lang = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("speech_lang", "en-IN") ?: "en-IN"
             val ri = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 650L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 550L)
             }
             stt?.startListening(ri)
-        }, 200)
+        }, 40)
     }
 
     private fun finishOverlay() { endOverlay(); waking = false; if (isRunning) startVosk() }
@@ -245,11 +261,19 @@ class BaarishService : Service() {
     private fun showOrbOverlay() {
         if (popOrb != null || !Settings.canDrawOverlays(this)) return
         val d = resources.displayMetrics.density
-        val sz = (84 * d).toInt()
+        if (edgeView == null) {
+            val ep = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT)
+            val ev = EdgeGlowView(this); edgeView = ev
+            try { wm?.addView(ev, ep) } catch (_: Exception) { edgeView = null }
+        }
+        val sz = (104 * d).toInt()
         val p = WindowManager.LayoutParams(sz, sz, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; x = 0; y = (42 * d).toInt() }
-        val orb = TextView(this).apply { gravity = Gravity.CENTER; text = "◉"; textSize = 26f; setTextColor(Color.WHITE); elevation = 24f }
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; x = 0; y = (28 * d).toInt() }
+        val orb = PlasmaOrbView(this)
         var ix = 0; var iy = 0; var tx = 0f; var ty = 0f; var drag = false
         orb.setOnTouchListener { _, e ->
             when (e.action) {
@@ -265,29 +289,18 @@ class BaarishService : Service() {
             }
         }
         popOrb = orb
-        try { wm?.addView(orb, p); updOrb("LISTENING") } catch (_: Exception) { popOrb = null }
+        try { wm?.addView(orb, p); setOrbState("LISTENING") } catch (_: Exception) { popOrb = null }
     }
 
-    private fun updOrb(st: String) {
-        val orb = popOrb ?: return
+    private fun setOrbState(st: String) { mh.post { popOrb?.state = st; edgeView?.state = st } }
+
+    private fun hideOrb() {
         mh.post {
-            orbAnim?.cancel()
-            val (cols, ico, strokeCol) = when (st) {
-                "LISTENING" -> Triple(intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#3B82F6")), "◉", "#AA67E8F9")
-                "THINKING" -> Triple(intArrayOf(Color.parseColor("#A855F7"), Color.parseColor("#EC4899")), "✦", "#AAF472B6")
-                else -> Triple(intArrayOf(Color.parseColor("#10B981"), Color.parseColor("#06B6D4")), "◈", "#AA34D399")
-            }
-            orb.text = ico
-            orb.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, cols).apply {
-                shape = GradientDrawable.OVAL; setStroke(5, Color.parseColor(strokeCol))
-            }
-            orbAnim = ObjectAnimator.ofPropertyValuesHolder(orb, PropertyValuesHolder.ofFloat("scaleX", 0.94f, 1.16f), PropertyValuesHolder.ofFloat("scaleY", 0.94f, 1.16f)).apply {
-                duration = 520L; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
-            }
+            popOrb?.let { try { wm?.removeView(it) } catch (_: Exception) {} }; popOrb = null
+            edgeView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }; edgeView = null
         }
     }
 
-    private fun hideOrb() { mh.post { orbAnim?.cancel(); orbAnim = null; popOrb?.let { try { wm?.removeView(it) } catch (_: Exception) {} }; popOrb = null } }
     private fun dropStt() { try { stt?.destroy() } catch (_: Exception) {} finally { stt = null } }
     private fun setNotif(t: String) { if (isRunning) try { getSystemService(NotificationManager::class.java).notify(101, mkNotif(t)) } catch (_: Exception) {} }
 
@@ -298,12 +311,66 @@ class BaarishService : Service() {
 
     override fun onDestroy() { isRunning = false; endOverlay(); voice.shutdown(); stopVosk(); model?.close(); model = null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
-}
 
-class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED && context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getBoolean("service_enabled", false)) {
-            ContextCompat.startForegroundService(context, Intent(context, BaarishService::class.java).apply { action = BaarishService.ACTION_START })
+    inner class EdgeGlowView(ctx: Context) : View(ctx) {
+        var state = "LISTENING"
+        private var phase = 0f
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val cols = intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#3B82F6"), Color.parseColor("#EC4899"), Color.parseColor("#A855F7"), Color.parseColor("#00E5FF"))
+        private val mat = Matrix()
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat(); val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            phase = (phase + if (state == "THINKING") 4.5f else 2.4f) % 360f
+            val shader = SweepGradient(w / 2f, h / 2f, cols, null)
+            mat.setRotate(phase, w / 2f, h / 2f); shader.setLocalMatrix(mat)
+            paint.shader = shader
+            val d = resources.displayMetrics.density
+            for (i in 0..2) {
+                paint.strokeWidth = (18f - i * 5f) * d
+                paint.alpha = 45 + i * 55
+                val r = RectF(0f, 0f, w, h)
+                canvas.drawRoundRect(r, 24f * d, 24f * d, paint)
+            }
+            postInvalidateOnAnimation()
         }
     }
-}
+
+    inner class PlasmaOrbView(ctx: Context) : View(ctx) {
+        var state = "LISTENING"
+        var audioBoost = 0.1f
+        private var t = 0f
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val addP = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN) }
+        private val clip = Path()
+
+        init { setLayerType(LAYER_TYPE_HARDWARE, null) }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat(); val h = height.toFloat()
+            if (w <= 0f) return
+            t += if (state == "THINKING") 0.09f else 0.045f
+            audioBoost *= 0.9f
+            val cx = w / 2f; val cy = h * 0.45f
+            val r = w * 0.38f * (1f + sin(t * 2f) * 0.025f + audioBoost * 0.08f)
+
+            // Soft floor reflection
+            p.shader = RadialGradient(cx, cy + r * 1.15f, r * 0.85f, Color.parseColor("#88A855F7"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            canvas.save(); canvas.scale(1.2f, 0.28f, cx, cy + r * 1.15f)
+            canvas.drawCircle(cx, cy + r * 1.15f, r * 0.85f, p); canvas.restore()
+
+            // Dark translucent glass sphere
+            p.shader = RadialGradient(cx, cy, r, intArrayOf(Color.parseColor("#EE0B1437"), Color.parseColor("#EE06091B")), null, Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, r, p); p.shader = null
+
+            // Intersecting silk plasma waves clipped inside orb
+            clip.reset(); clip.addCircle(cx, cy, r, Path.Direction.CW)
+            canvas.save(); canvas.clipPath(clip)
+            val lobes = listOf(Triple("#00E5FF", "#EC4899", 0f), Triple("#3B82F6", "#A855F7", 1.1f), Triple("#EC4899", "#00E5FF", 2.2f), Triple("#6366F1", "#F472B6", 3.4f))
+            for ((c1, c2, off) in lobes) {
+                canvas.save(); canvas.translate(cx, cy); canvas.rotate((t * 32f + off * 45f) * (if (off > 1.5f) -1 else 1))
+                addP.shader = LinearGradient(-r, -r, r, r, Color.parseColor("#AA" + c1.drop(1)), Color.parseColor("#AA" + c2.drop(1)), Shader.TileMode.CLAMP)
+                addP.style = Paint.
