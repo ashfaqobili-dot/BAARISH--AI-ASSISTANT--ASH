@@ -21,21 +21,11 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
         if (status != TextToSpeech.SUCCESS) return
         applyAndroidSettings(null)
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                mainHandler.post { if (!cancelled) onSpeechWord?.invoke() }
-            }
-            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-                mainHandler.post { if (!cancelled) onSpeechWord?.invoke() }
-            }
-            override fun onDone(utteranceId: String?) {
-                val cb = pendingDoneCallback; pendingDoneCallback = null
-                mainHandler.post { if (!cancelled) cb?.invoke() }
-            }
+            override fun onStart(utteranceId: String?) { mainHandler.post { if (!cancelled) onSpeechWord?.invoke() } }
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) { mainHandler.post { if (!cancelled) onSpeechWord?.invoke() } }
+            override fun onDone(utteranceId: String?) { val cb = pendingDoneCallback; pendingDoneCallback = null; mainHandler.post { if (!cancelled) cb?.invoke() } }
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                val cb = pendingDoneCallback; pendingDoneCallback = null
-                mainHandler.post { if (!cancelled) cb?.invoke() }
-            }
+            override fun onError(utteranceId: String?) { val cb = pendingDoneCallback; pendingDoneCallback = null; mainHandler.post { if (!cancelled) cb?.invoke() } }
         })
         ttsReady = true
     }
@@ -57,13 +47,20 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
         return Locale.forLanguageTag(prefs.getString("speech_lang", "en-IN") ?: "en-IN")
     }
 
+    private fun isEmotionalTone(text: String?): Boolean {
+        val l = text?.lowercase() ?: return false
+        val cues = listOf("breath", "here for you", "here with you", "sorry", "heavy", "darling", "jaan", "bangaram", "alone", "rough", "cry", "pain", "proud of you", "hug")
+        return cues.any { l.contains(it) }
+    }
+
     fun applyAndroidSettings(sampleText: String? = null) {
         val loc = detectLocaleForText(sampleText)
         val res = tts?.setLanguage(loc)
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
 
         val gender = prefs.getString("voice_gender", "female") ?: "female"
-        val speed = prefs.getFloat("tts_speed", 1.12f)
+        val baseSpeed = prefs.getFloat("tts_speed", 1.08f)
+        val soft = isEmotionalTone(sampleText)
         val matching = tts?.voices?.filter { it.locale.language == loc.language && !it.isNetworkConnectionRequired }?.sortedBy { it.name } ?: emptyList()
 
         if (matching.isNotEmpty()) {
@@ -74,15 +71,14 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
             }
             tts?.voice = picked
         }
-        tts?.setSpeechRate(speed)
-        tts?.setPitch(if (gender == "male") 0.85f else 1.08f)
+        tts?.setSpeechRate(if (soft) (baseSpeed * 0.88f).coerceAtLeast(0.85f) else baseSpeed)
+        tts?.setPitch(if (gender == "male") 0.85f else if (soft) 1.03f else 1.08f)
     }
 
     fun speak(text: String, onDone: (() -> Unit)? = null) {
         cancelled = false
         val clean = text.replace("*", "").replace("#", "").replace("`", "").trim()
         if (clean.isEmpty()) { mainHandler.post { onDone?.invoke() }; return }
-
         mainHandler.post {
             if (cancelled) return@post
             if (!ttsReady) { onDone?.invoke(); return@post }
@@ -92,10 +88,6 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
-    fun stop() {
-        cancelled = true; pendingDoneCallback = null
-        try { tts?.stop() } catch (_: Exception) {}
-    }
-
+    fun stop() { cancelled = true; pendingDoneCallback = null; try { tts?.stop() } catch (_: Exception) {} }
     fun shutdown() { stop(); try { tts?.shutdown() } catch (_: Exception) {} }
 }
