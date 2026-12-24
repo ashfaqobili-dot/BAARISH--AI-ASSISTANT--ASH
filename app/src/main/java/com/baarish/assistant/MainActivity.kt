@@ -73,7 +73,10 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         geminiHelper = GeminiHelper(this)
-        voiceEngine = VoiceEngine(this).apply { onSpeechWord = { callJs("window.onMouthPulse && window.onMouthPulse()") } }
+        voiceEngine = VoiceEngine(this).apply {
+            onSpeechWord = { callJs("window.onMouthPulse && window.onMouthPulse()") }
+            onBargeIn = { if (inConversation && !isMuted) { playChime(); startListeningForUser() } }
+        }
         webView = findViewById(R.id.webView)
         setupWebView()
         requestBasicPermissions()
@@ -149,13 +152,13 @@ class MainActivity : AppCompatActivity() {
         inConversation = true; wokenByVoice = fromWakeWord; isMuted = false; silenceCount = 0
         if (fromWakeWord) callJs("document.getElementById('voiceOverlay').classList.remove('hidden'); inVoiceOverlay = true; setState('SPEAKING');")
         callJs("window.onAiStateChange('SPEAKING')")
-        voiceEngine.speak(getGreeting()) { if (inConversation && !isMuted) startListeningForUser() }
+        voiceEngine.speak(getGreeting(), allowBargeIn = false) { if (inConversation && !isMuted) startListeningForUser() }
     }
 
     private fun speakAndContinue(text: String) {
         val clean = text.replace("*", "").replace("#", "")
         callJs("window.onAiStateChange('SPEAKING'); window.onAiReply(${JSONObject.quote(clean)}, true);")
-        voiceEngine.speak(clean) { if (inConversation && !isMuted) startListeningForUser() }
+        voiceEngine.speak(clean, allowBargeIn = true) { if (inConversation && !isMuted) startListeningForUser() }
     }
 
     private fun startListeningForUser() {
@@ -201,16 +204,16 @@ class MainActivity : AppCompatActivity() {
             val lang = prefs.getString("speech_lang", "en-IN") ?: "en-IN"
             val ri = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 650L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 550L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 750L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
             }
             speechRecognizer?.startListening(ri)
-        }, 40)
+        }, 100)
     }
 
     private fun endConversation(byeMsg: String) {
         inConversation = false; destroyRecognizer()
         callJs("window.onAiReply(${JSONObject.quote(byeMsg)}, true); window.onVoiceClosed();")
-        voiceEngine.speak(byeMsg) { finishWakeSession() }
+        voiceEngine.speak(byeMsg, allowBargeIn = false) { finishWakeSession() }
     }
 
     private fun finishWakeSession() {
@@ -241,7 +244,7 @@ class MainActivity : AppCompatActivity() {
     private fun runPermissionWizard() {
         requestBasicPermissions()
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (!pm.isIgnoringBatteryOptimizations(packageName)) { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply { data = Uri.parse("package:$packageName") }); return }
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMATIONS).apply { data = Uri.parse("package:$packageName") }); return }
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Turn ON 'Allow display over other apps' for Baarish", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply { data = Uri.parse("package:$packageName") }); return
@@ -291,7 +294,7 @@ class MainActivity : AppCompatActivity() {
             if (muted) { destroyRecognizer(); voiceEngine.stop(); callJs("window.onAiStateChange('IDLE')") }
             else if (inConversation) startListeningForUser()
         }
-        @JavascriptInterface fun speakText(text: String) = mainHandler.post { voiceEngine.speak(text) { callJs("window.onAiStateChange('IDLE')") } }
+        @JavascriptInterface fun speakText(text: String) = mainHandler.post { voiceEngine.speak(text, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
         @JavascriptInterface fun copyText(text: String) = mainHandler.post { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Baarish", text)) }
         @JavascriptInterface fun toggleWakeService() = mainHandler.post { toggleBackgroundService() }
         @JavascriptInterface fun openConnect() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
@@ -303,7 +306,7 @@ class MainActivity : AppCompatActivity() {
             mainHandler.post {
                 voiceEngine.applyAndroidSettings(null)
                 val preview = if (gender == "male") "Ash systems online, sir." else "Hey darling, I'm right here."
-                voiceEngine.speak(preview)
+                voiceEngine.speak(preview, allowBargeIn = false)
             }
         }
         @JavascriptInterface fun saveVoiceSettings(lang: String, speed: Float) {
