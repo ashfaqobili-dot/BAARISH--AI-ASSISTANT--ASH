@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.provider.AlarmClock
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -20,12 +21,7 @@ import java.util.Locale
 
 class PhoneTools(private val context: Context) {
 
-    private val memPrefs by lazy { context.getSharedPreferences("baarish_memory", Context.MODE_PRIVATE) }
-
-    fun getAllMemories(): String {
-        val all = memPrefs.all
-        return if (all.isEmpty()) "" else all.entries.joinToString("; ") { "${it.key}: ${it.value}" }
-    }
+    val brain = MemoryBrain(context)
 
     fun buildToolSpecs(openAi: Boolean): JSONArray {
         fun t(name: String, desc: String, props: List<Pair<String, String>>, req: List<String>, types: Map<String, String> = emptyMap()): JSONObject {
@@ -39,14 +35,15 @@ class PhoneTools(private val context: Context) {
             return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
         }
         return JSONArray().apply {
-            put(t("whatsapp_call", "Make a WhatsApp voice or video call to a contact.", listOf("contact_name" to "Contact name", "video_call" to "true for video, false for voice", "speakerphone" to "true for loudspeaker"), listOf("contact_name"), mapOf("video_call" to "boolean", "speakerphone" to "boolean")))
-            put(t("whatsapp_message", "Send a WhatsApp message to any contact (auto-taps Send).", listOf("contact_name" to "Contact name", "message" to "Message text"), listOf("contact_name", "message")))
-            put(t("whatsapp_view_status", "Open WhatsApp status/updates, view a contact's status, optionally like it and comment/reply.", listOf("contact_name" to "Contact name (or empty for latest)", "like_status" to "true to like/heart status", "reply_text" to "Optional comment/reply text"), emptyList(), mapOf("like_status" to "boolean")))
+            put(t("whatsapp_call", "Make a WhatsApp voice or video call to a contact.", listOf("contact_name" to "Contact name", "video_call" to "true for video", "speakerphone" to "true for loudspeaker"), listOf("contact_name"), mapOf("video_call" to "boolean", "speakerphone" to "boolean")))
+            put(t("whatsapp_message", "Send a WhatsApp message to any contact.", listOf("contact_name" to "Contact name", "message" to "Message text"), listOf("contact_name", "message")))
+            put(t("whatsapp_view_status", "Open WhatsApp status, view a contact's status, optionally like and reply.", listOf("contact_name" to "Contact name or empty", "like_status" to "true to like", "reply_text" to "Comment text"), emptyList(), mapOf("like_status" to "boolean")))
             put(t("save_contact", "Save a new contact name and phone number.", listOf("name" to "Contact name", "phone_number" to "Phone number"), listOf("name", "phone_number")))
             put(t("search_contacts", "Look up saved phone contacts by name.", listOf("query" to "Name to search"), listOf("query")))
-            put(t("make_call", "Make a normal phone SIM call to a contact or number. Set speakerphone=true for loudspeaker.", listOf("contact_name" to "Contact name or digits", "speakerphone" to "Loudspeaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
+            put(t("make_call", "Make a normal SIM phone call. speakerphone=true for loudspeaker.", listOf("contact_name" to "Contact name or digits", "speakerphone" to "Loudspeaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
             put(t("send_sms", "Send SMS to a contact.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
             put(t("dial_number", "Open dialing pad with number typed or call digits.", listOf("phone_number" to "Digits", "call_now" to "true to dial"), listOf("phone_number"), mapOf("call_now" to "boolean")))
+            put(t("toggle_airplane_mode", "Turn Airplane / Aeroplane / Flight Mode ON or OFF.", listOf("turn_on" to "true for ON, false for OFF"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("toggle_hotspot", "Turn Mobile Hotspot ON or OFF.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("save_memory", "Remember a personal fact permanently.", listOf("key" to "Label", "value" to "Fact"), listOf("key", "value")))
             put(t("web_search", "Search live web for news, cricket, or facts.", listOf("query" to "Query"), listOf("query")))
@@ -71,6 +68,7 @@ class PhoneTools(private val context: Context) {
     }
 
     fun execute(name: String, args: JSONObject, provider: String, apiKey: String): String {
+        brain.recordHabit(name)
         val acc = BaarishAccessibilityService.instance
         return when (name) {
             "whatsapp_call" -> WhatsAppTools.callContact(context, args.optString("contact_name"), args.optBoolean("video_call", false), args.optBoolean("speakerphone", false))
@@ -80,8 +78,9 @@ class PhoneTools(private val context: Context) {
             "search_contacts" -> ContactTools.searchContactsText(context, args.optString("query"))
             "save_memory" -> {
                 val k = args.optString("key").trim(); val v = args.optString("value").trim()
-                if (k.isNotEmpty() && v.isNotEmpty()) { memPrefs.edit().putString(k, v).apply(); "Saved memory: $k = $v." } else "Nothing saved."
+                if (k.isNotEmpty() && v.isNotEmpty()) { brain.saveFact(k, v); "Remembered: $k = $v." } else "Nothing saved."
             }
+            "toggle_airplane_mode" -> toggleAirplaneMode(args.optBoolean("turn_on", true))
             "toggle_hotspot" -> toggleHotspot(args.optBoolean("turn_on", true))
             "dial_number" -> {
                 val digits = args.optString("phone_number").replace(Regex("[^0-9+*#]"), "")
@@ -144,11 +143,36 @@ class PhoneTools(private val context: Context) {
         }
     }
 
+    private fun toggleAirplaneMode(turnOn: Boolean): String {
+        val isOn = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
+        if (isOn == turnOn) return "Airplane mode is already ${if (turnOn) "on" else "off"}."
+        val acc = BaarishAccessibilityService.instance
+        if (acc == null) {
+            ContactTools.safeStart(context, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
+            return "Opened Airplane Mode settings. Turn on Finger Control so I can tap it automatically!"
+        }
+        acc.pressNav("quick_settings")
+        try { Thread.sleep(800) } catch (_: Exception) {}
+        val qs = acc.readScreenSummary().lowercase()
+        val label = listOf("Airplane mode", "Aeroplane mode", "Flight mode").firstOrNull { qs.contains(it.lowercase()) }
+        if (label != null && acc.tapByText(label)) {
+            try { Thread.sleep(450) } catch (_: Exception) {}; acc.pressNav("back")
+            return if (turnOn) "Airplane mode turned on." else "Airplane mode turned off."
+        }
+        ContactTools.safeStart(context, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
+        try { Thread.sleep(1000) } catch (_: Exception) {}
+        val scr = acc.readScreenSummary()
+        val row = scr.lines().firstOrNull { (it.contains("airplane", true) || it.contains("aeroplane", true) || it.contains("flight", true)) && (it.contains("[ON]") || it.contains("[OFF]")) }
+        val id = row?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
+        if (id != null && acc.tapById(id)) return if (turnOn) "Airplane mode turned on." else "Airplane mode turned off."
+        return "Opened Airplane Mode settings."
+    }
+
     private fun toggleHotspot(turnOn: Boolean): String {
         val acc = BaarishAccessibilityService.instance
         if (acc == null) {
             ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS"))
-            return "Opened Hotspot settings. Enable Finger Control in Settings so I can tap it automatically!"
+            return "Opened Hotspot settings. Enable Finger Control so I can tap it automatically!"
         }
         acc.pressNav("quick_settings")
         try { Thread.sleep(800) } catch (_: Exception) {}
@@ -163,13 +187,11 @@ class PhoneTools(private val context: Context) {
         if (scr.contains("wi-fi hotspot")) acc.tapByText("Wi-Fi hotspot") else if (scr.contains("personal hotspot")) acc.tapByText("Personal hotspot") else if (scr.contains("portable hotspot")) acc.tapByText("Portable hotspot")
         try { Thread.sleep(700) } catch (_: Exception) {}
         val sw = acc.readScreenSummary().lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
-        if (sw != null) {
-            val id = sw.substringAfter("[").substringBefore("]").toIntOrNull()
-            if (id != null) {
-                val isOn = sw.contains("[ON]")
-                if ((turnOn && !isOn) || (!turnOn && isOn)) { acc.tapById(id); return if (turnOn) "Hotspot turned on." else "Hotspot turned off." }
-                return if (turnOn) "Hotspot is already on." else "Hotspot is already off."
-            }
+        val id = sw?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
+        if (id != null) {
+            val isOn = sw.contains("[ON]")
+            if ((turnOn && !isOn) || (!turnOn && isOn)) { acc.tapById(id); return if (turnOn) "Hotspot turned on." else "Hotspot turned off." }
+            return if (turnOn) "Hotspot is already on." else "Hotspot is already off."
         }
         return "Opened Hotspot settings."
     }
@@ -177,6 +199,7 @@ class PhoneTools(private val context: Context) {
     fun tryDirectFallback(rawText: String): String? {
         val q = rawText.trim().lowercase().replace(" my ", " ").replace(" the ", " ")
         val rawDigits = rawText.replace(Regex("[^0-9]"), "")
+        if (q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode")) return execute("toggle_airplane_mode", JSONObject().put("turn_on", !q.contains("off")), "", "")
         if (q.contains("hotspot")) return execute("toggle_hotspot", JSONObject().put("turn_on", !q.contains("off")), "", "")
         if ((q.contains("dial") || q.contains("pad") || q.contains("type")) && rawDigits.length >= 6) return execute("dial_number", JSONObject().put("phone_number", rawDigits).put("call_now", false), "", "")
         if (q.contains("flashlight") || q.contains("torch")) return execute("toggle_flashlight", JSONObject().put("turn_on", !q.contains("off")), "", "")
