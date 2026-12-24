@@ -40,6 +40,7 @@ class PhoneTools(private val context: Context) {
         }
         return JSONArray().apply {
             put(t("save_memory", "Remember a personal fact permanently.", listOf("key" to "Label", "value" to "Fact"), listOf("key", "value")))
+            put(t("toggle_hotspot", "Turn Mobile Hotspot ON or OFF.", listOf("turn_on" to "true for ON, false for OFF"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("dial_number", "Open dialing pad with number typed or call digits.", listOf("phone_number" to "Digits", "call_now" to "true to dial"), listOf("phone_number"), mapOf("call_now" to "boolean")))
             put(t("web_search", "Search live web for news, cricket, or facts.", listOf("query" to "Query"), listOf("query")))
             put(t("get_weather", "Get live weather for a city.", listOf("city" to "City"), listOf("city")))
@@ -72,6 +73,7 @@ class PhoneTools(private val context: Context) {
                 val k = args.optString("key").trim(); val v = args.optString("value").trim()
                 if (k.isNotEmpty() && v.isNotEmpty()) { memPrefs.edit().putString(k, v).apply(); "Saved memory: $k = $v." } else "Nothing saved."
             }
+            "toggle_hotspot" -> toggleHotspot(args.optBoolean("turn_on", true))
             "dial_number" -> {
                 val digits = args.optString("phone_number").replace(Regex("[^0-9+*#]"), "")
                 if (digits.isEmpty()) return "No valid phone number found."
@@ -133,9 +135,47 @@ class PhoneTools(private val context: Context) {
         }
     }
 
+    private fun toggleHotspot(turnOn: Boolean): String {
+        val acc = BaarishAccessibilityService.instance
+        if (acc == null) {
+            ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS"))
+            return "Opened Hotspot settings. Enable Finger Control in Settings so I can tap it automatically!"
+        }
+        acc.pressNav("quick_settings")
+        try { Thread.sleep(800) } catch (_: Exception) {}
+        val qs = acc.readScreenSummary().lowercase()
+        if (qs.contains("hotspot") && acc.tapByText("Hotspot")) {
+            try { Thread.sleep(400) } catch (_: Exception) {}
+            acc.pressNav("back")
+            return if (turnOn) "Hotspot toggled on." else "Hotspot toggled off."
+        }
+        ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS"))
+        try { Thread.sleep(1000) } catch (_: Exception) {}
+        val scr = acc.readScreenSummary().lowercase()
+        if (scr.contains("wi-fi hotspot")) acc.tapByText("Wi-Fi hotspot")
+        else if (scr.contains("personal hotspot")) acc.tapByText("Personal hotspot")
+        else if (scr.contains("portable hotspot")) acc.tapByText("Portable hotspot")
+        try { Thread.sleep(700) } catch (_: Exception) {}
+        val sub = acc.readScreenSummary()
+        val sw = sub.lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
+        if (sw != null) {
+            val id = sw.substringAfter("[").substringBefore("]").toIntOrNull()
+            if (id != null) {
+                val isOn = sw.contains("[ON]")
+                if ((turnOn && !isOn) || (!turnOn && isOn)) {
+                    acc.tapById(id)
+                    return if (turnOn) "Hotspot turned on." else "Hotspot turned off."
+                }
+                return if (turnOn) "Hotspot is already on." else "Hotspot is already off."
+            }
+        }
+        return "Opened Hotspot settings."
+    }
+
     fun tryDirectFallback(rawText: String): String? {
         val q = rawText.trim().lowercase().replace(" my ", " ").replace(" the ", " ")
         val rawDigits = rawText.replace(Regex("[^0-9]"), "")
+        if (q.contains("hotspot")) return execute("toggle_hotspot", JSONObject().put("turn_on", !q.contains("off")), "", "")
         if ((q.contains("dial") || q.contains("pad") || q.contains("type")) && rawDigits.length >= 6) return execute("dial_number", JSONObject().put("phone_number", rawDigits).put("call_now", false), "", "")
         if (q.contains("flashlight") || q.contains("torch")) return execute("toggle_flashlight", JSONObject().put("turn_on", !q.contains("off")), "", "")
         if ((q.contains("time") || q.contains("battery") || q.contains("date")) && q.length < 45) return execute("get_device_status", JSONObject(), "", "")
