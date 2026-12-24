@@ -34,27 +34,27 @@ body.no-anim .bg-glow { display: none; }
 .view.active { display: flex; animation: fadeIn 0.2s ease; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-.hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 6px; transition: all 0.25s ease; }
-.hero-copy { display: flex; flex-direction: column; align-items: center; }
-.avatar-stage { position: relative; width: 210px; height: 225px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.avatar-aura { position: absolute; width: 170px; height: 170px; border-radius: 50%; background: radial-gradient(circle, rgba(56,189,248,0.34), rgba(236,72,153,0.18), transparent 72%); filter: blur(10px); transition: all 0.3s ease; }
-.avatar-stage.listening .avatar-aura { background: radial-gradient(circle, rgba(0,229,255,0.48), rgba(59,130,246,0.22), transparent 72%); transform: scale(1.1); }
-.avatar-stage.thinking .avatar-aura { background: radial-gradient(circle, rgba(168,85,247,0.5), rgba(236,72,153,0.24), transparent 72%); transform: scale(1.06); }
-.avatar-stage.speaking .avatar-aura { background: radial-gradient(circle, rgba(16,185,129,0.46), rgba(56,189,248,0.24), transparent 72%); transform: scale(1.12); }
-
-.avatar-svg { position: relative; z-index: 2; width: 100%; height: 100%; filter: drop-shadow(0 6px 18px rgba(56,189,248,0.3)); animation: holoFloat 3.2s ease-in-out infinite; }
-@keyframes holoFloat { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
-body.no-anim .avatar-svg { animation: none; }
+/* EXACT HOLOGRAM STAGE & TALKING CIRCLE */
+.hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 2px 6px; transition: all 0.25s ease; }
+.hero-copy { display: flex; flex-direction: column; align-items: center; margin-top: 6px; }
+.avatar-stage { position: relative; width: 190px; height: 235px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.avatar-aura { position: absolute; inset: -6px; border-radius: 28px; background: radial-gradient(circle, rgba(56,189,248,0.28), rgba(236,72,153,0.16), transparent 72%); filter: blur(12px); transition: all 0.3s ease; pointer-events: none; }
+.stage-img { position: relative; z-index: 2; width: 100%; height: 100%; object-fit: cover; border-radius: 24px; border: 1.5px solid rgba(56,189,248,0.45); box-shadow: 0 0 28px rgba(56,189,248,0.28); }
 
 .hero.compact { flex-direction: row; text-align: left; justify-content: flex-start; gap: 10px; padding: 2px 6px; }
-.hero.compact .hero-copy { align-items: flex-start; }
-.hero.compact .avatar-stage { width: 58px; height: 62px; }
-.hero.compact .avatar-aura { width: 52px; height: 52px; }
+.hero.compact .hero-copy { align-items: flex-start; margin-top: 0; }
+.hero.compact .avatar-stage { width: 54px; height: 54px; border-radius: 50%; overflow: hidden; border: 1.5px solid rgba(56,189,248,0.55); }
+.hero.compact .avatar-aura { border-radius: 50%; }
+.hero.compact .stage-img { width: 100%; height: 100%; border-radius: 50%; border: none; transform: scale(1.36); }
 .hero.compact .hero-title { font-size: 15px; }
 .hero.compact .hero-sub { display: none; }
 
-.voice-avatar { width: 270px; height: 290px; }
-.voice-avatar .avatar-aura { width: 230px; height: 230px; }
+.voice-avatar { width: 252px; height: 252px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(56,189,248,0.6); box-shadow: 0 0 38px rgba(56,189,248,0.4), 0 0 26px rgba(236,72,153,0.3); }
+.voice-avatar .avatar-aura { border-radius: 50%; }
+.circle-img { position: relative; z-index: 2; width: 100%; height: 100%; object-fit: cover; transform: scale(1.36); transition: transform 0.1s ease-out; }
+.avatar-stage.listening .avatar-aura { background: radial-gradient(circle, rgba(0,229,255,0.5), rgba(59,130,246,0.25), transparent 72%); }
+.avatar-stage.thinking .avatar-aura { background: radial-gradient(circle, rgba(168,85,247,0.55), rgba(236,72,153,0.28), transparent 72%); }
+.avatar-stage.speaking .avatar-aura { background: radial-gradient(circle, rgba(16,185,129,0.5), rgba(56,189,248,0.28), transparent 72%); }
 
 .hero-title { font-size: 19px; font-weight: 700; background: linear-gradient(90deg, #fff, var(--cyan), var(--pink)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
 body.light-theme .hero-title { background: linear-gradient(90deg, #1e293b, #2563eb, #db2777); -webkit-background-clip: text; }
@@ -93,7 +93,6 @@ body.light-theme .hero-title { background: linear-gradient(90deg, #1e293b, #2563
 .explore-card p { font-size: 11px; color: var(--muted); }
 .ex-icon { width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: rgba(59,130,246,0.18); }
 
-/* PRO SETTINGS UI */
 .pro-badge { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; padding: 4px 10px; border-radius: 99px; background: linear-gradient(135deg, rgba(34,211,238,0.18), rgba(236,72,153,0.18)); border: 1px solid rgba(34,211,238,0.4); color: var(--cyan); }
 .settings-stack, .list-stack { display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; }
 .set-label { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--muted); padding: 4px 4px 0; }
