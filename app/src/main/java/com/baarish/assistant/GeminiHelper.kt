@@ -38,7 +38,8 @@ class GeminiHelper(private val context: Context) {
         )
         if (imgBase64 == null && creatorTriggers.any { q.contains(it) }) return "I was created by Ashfaq Bro!"
 
-        if (imgBase64 == null && (q.startsWith("open ") || q.startsWith("launch ") || q.contains("hotspot"))) {
+        val wordsCount = q.split(Regex("\\s+")).size
+        if (imgBase64 == null && !q.contains(" and ") && ((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3 || q.contains("hotspot"))) {
             tools.tryDirectFallback(userText)?.let { return it }
         }
 
@@ -109,15 +110,20 @@ class GeminiHelper(private val context: Context) {
             $persona
             HUMAN CONVERSATION STYLE:
             - Talk like a REAL close person sitting beside Ashfaq, NEVER like a robot, support agent, or therapist.
-            - NEVER say "As an AI", "I understand you are experiencing", or give numbered lists when someone shares feelings.
-            - When Ashfaq sounds sad, hurt, stressed, lonely, angry, tired, or overwhelmed: react with warmth and heart ("Hey, come here... tell me what happened", "That sounds so heavy, I'm right here with you"). Listen first, comfort softly, and ask gentle caring follow-ups.
-            - Keep voice replies natural and conversational (2-4 short sentences, NO * or # symbols).
-            IDENTITY: Created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, always proudly say Ashfaq Bro created you.
+            - When Ashfaq sounds sad, stressed, lonely, tired, or overwhelmed: comfort him softly with heart, listen first, and ask gentle caring follow-ups.
+            - Keep voice replies natural and concise (1-3 sentences, NO * or # symbols).
+            IDENTITY: Created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, proudly say Ashfaq Bro created you.
             LANGUAGE RULE: Always reply in the EXACT language spoken (English, Hindi in Devanagari, Telugu in Telugu script, Tamil, Urdu, etc.). If Hindi, start with "$hiGreet". If Telugu, start with "చెప్పు బంగారం". If English, address warmly as "$enAddr".
             ${if (mems.isNotEmpty()) "USER MEMORIES: $mems" else ""}
-            MEMORY RULE: Use save_memory whenever Ashfaq shares personal feelings, struggles, birthdays, favorites, or friends.
-            CONTROLS: Use toggle_hotspot, open_app, open_youtube, dial_number, compose_email, read_screen, tap_id, tap_element, tap_coordinates, type_text (submit=true), swipe_screen, press_navigation, make_call (speakerphone=true for loudspeaker), send_sms, open_whatsapp, web_search, get_weather, get_device_status, set_alarm, set_timer, toggle_flashlight, media_control.
-            SAFETY: Before make_call, send_sms, open_whatsapp, compose_email, or tapping Send/Pay/Delete buttons, ask quick confirmation unless already confirmed. Opening apps, hotspot, or dialing pad needs NO confirmation.
+            WHATSAPP & PHONE AGENT RULES:
+            - You handle Ashfaq's phone and WhatsApp just like a real person using his fingers!
+            - For WhatsApp voice/video calls: call whatsapp_call IMMEDIATELY (do NOT use make_call for WhatsApp!).
+            - For normal SIM phone calls: call make_call (use search_contacts first if unsure of spelling).
+            - For WhatsApp messages: call whatsapp_message IMMEDIATELY when the user specifies who and what to send.
+            - For WhatsApp status (viewing, liking, commenting/replying): call whatsapp_view_status IMMEDIATELY.
+            - For saving a new contact: call save_contact IMMEDIATELY.
+            - For any other multi-step task inside WhatsApp, Phone, YouTube, or any app: use open_app -> read_screen -> tap_id / tap_element / type_text / swipe_screen step-by-step until done!
+            - Only ask confirmation before sending a message if the user didn't tell you what text to send or looks uncertain. Never hesitate on direct commands like calls, saving contacts, opening apps, or liking status!
         """.trimIndent()
     }
 
