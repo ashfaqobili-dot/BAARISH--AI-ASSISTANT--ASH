@@ -83,7 +83,10 @@ class BaarishService : Service() {
         nm.createNotificationChannel(NotificationChannel("bg_ch", "Baarish Listener", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel("wk_ch", "Baarish Wake", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
         gemini = GeminiHelper(this)
-        voice = VoiceEngine(this).apply { onSpeechWord = { popGirl?.pulseMouth() } }
+        voice = VoiceEngine(this).apply {
+            onSpeechWord = { popGirl?.pulseMouth() }
+            onBargeIn = { if (inOverlay) { playChime(); listenBg() } }
+        }
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
     }
 
@@ -193,7 +196,7 @@ class BaarishService : Service() {
     private fun speakBg(text: String, stopAfter: Boolean) {
         val clean = text.replace("*", "").replace("#", "")
         setState("SPEAKING")
-        voice.speak(clean) { if (stopAfter || !inOverlay) finishOverlay() else listenBg() }
+        voice.speak(clean, allowBargeIn = !stopAfter) { if (stopAfter || !inOverlay) finishOverlay() else listenBg() }
     }
 
     private fun listenBg() {
@@ -238,10 +241,10 @@ class BaarishService : Service() {
             val lang = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("speech_lang", "en-IN") ?: "en-IN"
             val ri = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 650L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 550L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 750L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
             }
             stt?.startListening(ri)
-        }, 40)
+        }, 100)
     }
 
     private fun finishOverlay() { endOverlay(); waking = false; if (isRunning) startVosk() }
@@ -272,7 +275,13 @@ class BaarishService : Service() {
                     if (drag) { p.x = ix + dx; p.y = iy + dy; try { wm?.updateViewLayout(girl, p) } catch (_: Exception) {} }
                     true
                 }
-                MotionEvent.ACTION_UP -> { if (!drag) finishOverlay(); true }
+                MotionEvent.ACTION_UP -> {
+                    if (!drag) {
+                        if (popGirl?.state == "SPEAKING") { voice.stop(); playChime(); listenBg() }
+                        else finishOverlay()
+                    }
+                    true
+                }
                 else -> false
             }
         }
