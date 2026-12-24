@@ -39,9 +39,16 @@ class PhoneTools(private val context: Context) {
             return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
         }
         return JSONArray().apply {
-            put(t("save_memory", "Remember a personal fact permanently.", listOf("key" to "Label", "value" to "Fact"), listOf("key", "value")))
-            put(t("toggle_hotspot", "Turn Mobile Hotspot ON or OFF.", listOf("turn_on" to "true for ON, false for OFF"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+            put(t("whatsapp_call", "Make a WhatsApp voice or video call to a contact.", listOf("contact_name" to "Contact name", "video_call" to "true for video, false for voice", "speakerphone" to "true for loudspeaker"), listOf("contact_name"), mapOf("video_call" to "boolean", "speakerphone" to "boolean")))
+            put(t("whatsapp_message", "Send a WhatsApp message to any contact (auto-taps Send).", listOf("contact_name" to "Contact name", "message" to "Message text"), listOf("contact_name", "message")))
+            put(t("whatsapp_view_status", "Open WhatsApp status/updates, view a contact's status, optionally like it and comment/reply.", listOf("contact_name" to "Contact name (or empty for latest)", "like_status" to "true to like/heart status", "reply_text" to "Optional comment/reply text"), emptyList(), mapOf("like_status" to "boolean")))
+            put(t("save_contact", "Save a new contact name and phone number.", listOf("name" to "Contact name", "phone_number" to "Phone number"), listOf("name", "phone_number")))
+            put(t("search_contacts", "Look up saved phone contacts by name.", listOf("query" to "Name to search"), listOf("query")))
+            put(t("make_call", "Make a normal phone SIM call to a contact or number. Set speakerphone=true for loudspeaker.", listOf("contact_name" to "Contact name or digits", "speakerphone" to "Loudspeaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
+            put(t("send_sms", "Send SMS to a contact.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
             put(t("dial_number", "Open dialing pad with number typed or call digits.", listOf("phone_number" to "Digits", "call_now" to "true to dial"), listOf("phone_number"), mapOf("call_now" to "boolean")))
+            put(t("toggle_hotspot", "Turn Mobile Hotspot ON or OFF.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+            put(t("save_memory", "Remember a personal fact permanently.", listOf("key" to "Label", "value" to "Fact"), listOf("key", "value")))
             put(t("web_search", "Search live web for news, cricket, or facts.", listOf("query" to "Query"), listOf("query")))
             put(t("get_weather", "Get live weather for a city.", listOf("city" to "City"), listOf("city")))
             put(t("get_device_status", "Get current time, date, day, and battery.", emptyList(), emptyList()))
@@ -49,7 +56,7 @@ class PhoneTools(private val context: Context) {
             put(t("set_timer", "Set a timer in seconds.", listOf("seconds" to "Seconds", "label" to "Label"), listOf("seconds"), mapOf("seconds" to "integer")))
             put(t("toggle_flashlight", "Turn torch on or off.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("media_control", "Music: play, pause, next, previous.", listOf("action" to "Action"), listOf("action")))
-            put(t("open_app", "Open any app like WhatsApp, YouTube, Gmail, Chrome.", listOf("app_name" to "App name"), listOf("app_name")))
+            put(t("open_app", "Open any app like WhatsApp, YouTube, Gmail, Chrome, Phone.", listOf("app_name" to "App name"), listOf("app_name")))
             put(t("open_youtube", "Open YouTube and search for a video.", listOf("query" to "Query"), listOf("query")))
             put(t("compose_email", "Compose an email.", listOf("to_email" to "To", "subject" to "Subject", "body" to "Body"), listOf("to_email", "subject", "body")))
             put(t("read_screen", "Read numbered buttons, icons, inputs on screen.", emptyList(), emptyList()))
@@ -60,15 +67,17 @@ class PhoneTools(private val context: Context) {
             put(t("type_text", "Type into input box on screen.", listOf("text" to "Text", "field_hint" to "Hint", "submit" to "Enter"), listOf("text"), mapOf("submit" to "boolean")))
             put(t("scroll_screen", "Scroll screen up or down.", listOf("direction" to "up or down"), listOf("direction")))
             put(t("press_navigation", "back, home, recents, notifications, quick_settings, screenshot.", listOf("action" to "Action"), listOf("action")))
-            put(t("make_call", "Call contact. speakerphone=true for loudspeaker.", listOf("contact_name" to "Name", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
-            put(t("send_sms", "Send SMS to contact.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
-            put(t("open_whatsapp", "Send WhatsApp message to contact.", listOf("contact_name" to "Name", "message" to "Text", "auto_send" to "Tap Send"), listOf("contact_name", "message"), mapOf("auto_send" to "boolean")))
         }
     }
 
     fun execute(name: String, args: JSONObject, provider: String, apiKey: String): String {
         val acc = BaarishAccessibilityService.instance
         return when (name) {
+            "whatsapp_call" -> WhatsAppTools.callContact(context, args.optString("contact_name"), args.optBoolean("video_call", false), args.optBoolean("speakerphone", false))
+            "whatsapp_message" -> WhatsAppTools.sendMessage(context, args.optString("contact_name"), args.optString("message"))
+            "whatsapp_view_status" -> WhatsAppTools.viewStatus(context, args.optString("contact_name"), args.optBoolean("like_status", false), args.optString("reply_text"))
+            "save_contact" -> ContactTools.saveContact(context, args.optString("name"), args.optString("phone_number"))
+            "search_contacts" -> ContactTools.searchContactsText(context, args.optString("query"))
             "save_memory" -> {
                 val k = args.optString("key").trim(); val v = args.optString("value").trim()
                 if (k.isNotEmpty() && v.isNotEmpty()) { memPrefs.edit().putString(k, v).apply(); "Saved memory: $k = $v." } else "Nothing saved."
@@ -130,7 +139,7 @@ class PhoneTools(private val context: Context) {
             "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", ""), args.optBoolean("submit", false)) == true) "Typed." else "No input field."
             "scroll_screen" -> if (acc?.scrollScreen(args.optString("direction", "down")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Scrolled." } else "Could not scroll."
             "press_navigation" -> { if (acc == null) return "Screen Control is OFF."; acc.pressNav(args.optString("action", "back")); "Done." }
-            "make_call", "send_sms", "open_whatsapp" -> ContactTools.contactTool(context, name, args)
+            "make_call", "send_sms" -> ContactTools.contactTool(context, name, args)
             else -> "Unknown tool."
         }
     }
@@ -145,27 +154,20 @@ class PhoneTools(private val context: Context) {
         try { Thread.sleep(800) } catch (_: Exception) {}
         val qs = acc.readScreenSummary().lowercase()
         if (qs.contains("hotspot") && acc.tapByText("Hotspot")) {
-            try { Thread.sleep(400) } catch (_: Exception) {}
-            acc.pressNav("back")
+            try { Thread.sleep(400) } catch (_: Exception) {}; acc.pressNav("back")
             return if (turnOn) "Hotspot toggled on." else "Hotspot toggled off."
         }
         ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS"))
         try { Thread.sleep(1000) } catch (_: Exception) {}
         val scr = acc.readScreenSummary().lowercase()
-        if (scr.contains("wi-fi hotspot")) acc.tapByText("Wi-Fi hotspot")
-        else if (scr.contains("personal hotspot")) acc.tapByText("Personal hotspot")
-        else if (scr.contains("portable hotspot")) acc.tapByText("Portable hotspot")
+        if (scr.contains("wi-fi hotspot")) acc.tapByText("Wi-Fi hotspot") else if (scr.contains("personal hotspot")) acc.tapByText("Personal hotspot") else if (scr.contains("portable hotspot")) acc.tapByText("Portable hotspot")
         try { Thread.sleep(700) } catch (_: Exception) {}
-        val sub = acc.readScreenSummary()
-        val sw = sub.lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
+        val sw = acc.readScreenSummary().lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
         if (sw != null) {
             val id = sw.substringAfter("[").substringBefore("]").toIntOrNull()
             if (id != null) {
                 val isOn = sw.contains("[ON]")
-                if ((turnOn && !isOn) || (!turnOn && isOn)) {
-                    acc.tapById(id)
-                    return if (turnOn) "Hotspot turned on." else "Hotspot turned off."
-                }
+                if ((turnOn && !isOn) || (!turnOn && isOn)) { acc.tapById(id); return if (turnOn) "Hotspot turned on." else "Hotspot turned off." }
                 return if (turnOn) "Hotspot is already on." else "Hotspot is already off."
             }
         }
@@ -180,18 +182,15 @@ class PhoneTools(private val context: Context) {
         if (q.contains("flashlight") || q.contains("torch")) return execute("toggle_flashlight", JSONObject().put("turn_on", !q.contains("off")), "", "")
         if ((q.contains("time") || q.contains("battery") || q.contains("date")) && q.length < 45) return execute("get_device_status", JSONObject(), "", "")
         if (q.contains("weather") && q.contains(" in ")) { val city = q.substringAfter(" in ").trim(' ', '?', '.', '!').split(" ").take(2).joinToString(" "); if (city.isNotEmpty()) return NetTools.fetchWeather(city) }
-        if (q.contains("youtube")) {
-            val s = q.substringAfter("search ", "").ifEmpty { q.substringAfter("play ", "") }.replace("on youtube", "").trim()
-            return if (s.isNotEmpty() && !s.contains("youtube")) execute("open_youtube", JSONObject().put("query", s), "", "") else ContactTools.launchApp(context, "youtube")
-        }
-        if (q.startsWith("call ") || q.contains(" ko call")) {
+        if (q.contains("youtube") && q.split(" ").size <= 4) return ContactTools.launchApp(context, "youtube")
+        if ((q.startsWith("call ") || q.contains(" ko call")) && !q.contains("whatsapp")) {
             val spk = q.contains("speaker") || q.contains("loudspeaker")
             val name = q.replace("loudspeaker mein", "").replace("on speakerphone", "").replace("on speaker", "").replace("loudspeaker", "").replace("speaker", "").replace("ko call karo", "").replace("ko call", "").removePrefix("call ").replace("please", "").trim()
             if (name.isNotEmpty()) return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", name).put("speakerphone", spk))
         }
-        if (q.contains("next song") || q.contains("next track")) return execute("media_control", JSONObject().put("action", "next"), "", "")
-        if (q.contains("pause music") || q.contains("pause song")) return execute("media_control", JSONObject().put("action", "pause"), "", "")
-        if (q.startsWith("open ") || q.startsWith("launch ")) return ContactTools.launchApp(context, q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim())
+        if ((q.startsWith("open ") || q.startsWith("launch ")) && !q.contains(" and ") && q.split(" ").size <= 3) {
+            return ContactTools.launchApp(context, q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim())
+        }
         return null
     }
 }
