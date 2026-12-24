@@ -38,8 +38,10 @@ class GeminiHelper(private val context: Context) {
         )
         if (imgBase64 == null && creatorTriggers.any { q.contains(it) }) return "I was created by Ashfaq Bro!"
 
+        if (imgBase64 == null) tools.brain.autoLearnFromUser(userText)
+
         val wordsCount = q.split(Regex("\\s+")).size
-        if (imgBase64 == null && !q.contains(" and ") && ((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3 || q.contains("hotspot"))) {
+        if (imgBase64 == null && !q.contains(" and ") && (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) || q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode"))) {
             tools.tryDirectFallback(userText)?.let { return it }
         }
 
@@ -95,10 +97,10 @@ class GeminiHelper(private val context: Context) {
         while (arr.length() > targetLen) arr.remove(arr.length() - 1)
     }
 
-    private fun systemPromptText(): String {
+    private fun systemPromptText(userQuery: String): String {
         val prefs = context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
         val gender = prefs.getString("voice_gender", "female") ?: "female"
-        val mems = tools.getAllMemories()
+        val situation = tools.brain.buildSituationContext(userQuery)
         val persona = if (gender == "male") {
             "You are Ash: Ashfaq's loyal, sharp, witty, deeply caring male best friend and Tony Stark JARVIS-style AI partner."
         } else {
@@ -108,22 +110,16 @@ class GeminiHelper(private val context: Context) {
         val enAddr = if (gender == "male") "sir" else "darling"
         return """
             $persona
-            HUMAN CONVERSATION STYLE:
-            - Talk like a REAL close person sitting beside Ashfaq, NEVER like a robot, support agent, or therapist.
-            - When Ashfaq sounds sad, stressed, lonely, tired, or overwhelmed: comfort him softly with heart, listen first, and ask gentle caring follow-ups.
+            HUMAN CONVERSATION & SITUATION AWARENESS:
+            - Talk like a REAL close person sitting beside Ashfaq, NEVER like a robot or therapist.
+            - If Ashfaq interrupts you mid-thought or changes direction, seamlessly adapt to his new words and current situation ($situation).
+            - When Ashfaq sounds sad, stressed, lonely, tired, or overwhelmed: comfort him gently with heart, listen first, and ask caring follow-ups.
             - Keep voice replies natural and concise (1-3 sentences, NO * or # symbols).
             IDENTITY: Created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, proudly say Ashfaq Bro created you.
             LANGUAGE RULE: Always reply in the EXACT language spoken (English, Hindi in Devanagari, Telugu in Telugu script, Tamil, Urdu, etc.). If Hindi, start with "$hiGreet". If Telugu, start with "చెప్పు బంగారం". If English, address warmly as "$enAddr".
-            ${if (mems.isNotEmpty()) "USER MEMORIES: $mems" else ""}
-            WHATSAPP & PHONE AGENT RULES:
-            - You handle Ashfaq's phone and WhatsApp just like a real person using his fingers!
-            - For WhatsApp voice/video calls: call whatsapp_call IMMEDIATELY (do NOT use make_call for WhatsApp!).
-            - For normal SIM phone calls: call make_call (use search_contacts first if unsure of spelling).
-            - For WhatsApp messages: call whatsapp_message IMMEDIATELY when the user specifies who and what to send.
-            - For WhatsApp status (viewing, liking, commenting/replying): call whatsapp_view_status IMMEDIATELY.
-            - For saving a new contact: call save_contact IMMEDIATELY.
-            - For any other multi-step task inside WhatsApp, Phone, YouTube, or any app: use open_app -> read_screen -> tap_id / tap_element / type_text / swipe_screen step-by-step until done!
-            - Only ask confirmation before sending a message if the user didn't tell you what text to send or looks uncertain. Never hesitate on direct commands like calls, saving contacts, opening apps, or liking status!
+            CURRENT SITUATION & LEARNED MEMORY: $situation
+            TOOLS: Use toggle_airplane_mode, toggle_hotspot, whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call (speakerphone=true), send_sms, dial_number, save_memory, open_app, open_youtube, compose_email, read_screen, tap_id, tap_element, tap_coordinates, type_text (submit=true), swipe_screen, press_navigation, web_search, get_weather, get_device_status, set_alarm, set_timer, toggle_flashlight, media_control.
+            SAFETY: Execute direct commands (calls, WhatsApp, status, saving contacts, hotspot, airplane mode, opening apps) IMMEDIATELY without hesitating.
         """.trimIndent()
     }
 
@@ -140,7 +136,7 @@ class GeminiHelper(private val context: Context) {
                 val genCfg = JSONObject().put("maxOutputTokens", 450)
                 if (model == "gemini-3.5-flash-lite") genCfg.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
                 val payload = JSONObject()
-                    .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPromptText()))))
+                    .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPromptText(userText)))))
                     .put("contents", geminiHistory)
                     .put("tools", JSONArray().put(JSONObject().put("function_declarations", tools.buildToolSpecs(false))))
                     .put("generationConfig", genCfg)
@@ -190,7 +186,7 @@ class GeminiHelper(private val context: Context) {
 
         try {
             for (step in 0..7) {
-                val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPromptText()))
+                val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPromptText(userText)))
                 for (i in 0 until openAiHistory.length()) msgs.put(openAiHistory.get(i))
                 val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true)).put("max_tokens", 450)
                 val resp = httpPostJson(URL(endpoint), payload, headers)
