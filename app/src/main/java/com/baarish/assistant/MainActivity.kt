@@ -68,12 +68,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true); setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        else { @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON) }
         setContentView(R.layout.activity_main)
 
         geminiHelper = GeminiHelper(this)
@@ -83,9 +79,7 @@ class MainActivity : AppCompatActivity() {
         requestBasicPermissions()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (inConversation) endConversation("Stopped.") else finish()
-            }
+            override fun handleOnBackPressed() { if (inConversation) endConversation("Stopped.") else finish() }
         })
 
         if (intent.getBooleanExtra("WAKE_UP", false)) pendingWakeUp = true
@@ -98,8 +92,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(BaarishBridge(), "BaarishBridge")
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
-                pageLoaded = true
-                callJs("window.onNativeStateSync && window.onNativeStateSync()")
+                pageLoaded = true; callJs("window.onNativeStateSync && window.onNativeStateSync()")
                 if (pendingWakeUp) { pendingWakeUp = false; startConversation(true) }
             }
         }
@@ -111,11 +104,10 @@ class MainActivity : AppCompatActivity() {
             val raw = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
             val maxDim = max(raw.width, raw.height)
             val bmp = if (maxDim > 1024) {
-                val scale = 1024f / maxDim
-                Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt().coerceAtLeast(1), (raw.height * scale).toInt().coerceAtLeast(1), true)
+                val s = 1024f / maxDim
+                Bitmap.createScaledBitmap(raw, (raw.width * s).toInt().coerceAtLeast(1), (raw.height * s).toInt().coerceAtLeast(1), true)
             } else raw
-            val out = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            val out = ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
             if (bmp != raw) bmp.recycle(); raw.recycle()
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
         } catch (_: Exception) { null }
@@ -125,9 +117,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent); setIntent(intent)
-        if (intent.getBooleanExtra("WAKE_UP", false)) {
-            if (pageLoaded) startConversation(true) else pendingWakeUp = true
-        }
+        if (intent.getBooleanExtra("WAKE_UP", false)) { if (pageLoaded) startConversation(true) else pendingWakeUp = true }
     }
 
     private fun getActiveKey(): String {
@@ -136,10 +126,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun callJs(script: String) { mainHandler.post { if (pageLoaded) webView.evaluateJavascript(script, null) } }
-
-    private fun playChime() {
-        try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {}
-    }
+    private fun playChime() { try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {} }
 
     private fun getGreeting(): String {
         val lang = prefs.getString("speech_lang", "en-IN") ?: "en-IN"
@@ -158,7 +145,6 @@ class MainActivity : AppCompatActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestBasicPermissions(); return }
         getSystemService(NotificationManager::class.java).cancel(102)
         if (BaarishService.isRunning) startService(Intent(this, BaarishService::class.java).apply { action = BaarishService.ACTION_PAUSE })
-
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         inConversation = true; wokenByVoice = fromWakeWord; isMuted = false; silenceCount = 0
         if (fromWakeWord) callJs("document.getElementById('voiceOverlay').classList.remove('hidden'); inVoiceOverlay = true; setState('SPEAKING');")
@@ -247,7 +233,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openAccessibilitySetup() {
         AlertDialog.Builder(this).setTitle("Enable Finger Control")
-            .setMessage("Tap 'Baarish Screen Control' and turn it ON.\n\nIf Android 16 says 'Restricted setting': open Fix Lock-Screen/Battery/SMS -> Open App Info -> 3 dots (top right) -> Allow restricted settings first!")
+            .setMessage("Tap 'Baarish Screen Control' and turn it ON.\n\nIf Android 16 says 'Restricted setting': open Lock-Screen/Battery/SMS -> Open App Info -> 3 dots -> Allow restricted settings first!")
             .setPositiveButton("Open Accessibility") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             .setNegativeButton("Cancel", null).show()
     }
@@ -316,7 +302,7 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putString("voice_gender", gender).apply()
             mainHandler.post {
                 voiceEngine.applyAndroidSettings(null)
-                val preview = if (gender == "male") "Jarvis systems online, sir." else "Hey darling, I'm right here."
+                val preview = if (gender == "male") "Ash systems online, sir." else "Hey darling, I'm right here."
                 voiceEngine.speak(preview)
             }
         }
