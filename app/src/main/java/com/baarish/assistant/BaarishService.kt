@@ -93,7 +93,7 @@ class BaarishService : Service() {
             ACTION_PAUSE -> { endOverlay(); stopVosk(); return START_STICKY }
             ACTION_RESUME -> { waking = false; if (!inOverlay) startVosk(); return START_STICKY }
             else -> {
-                val n = mkNotif("Starting 'Rain / Baby / Bro / Hi'...")
+                val n = mkNotif("Starting 'Rain / Ash / Baby / Bro / Hi'...")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
                 isRunning = true; waking = false; initVosk(); return START_STICKY
             }
@@ -123,7 +123,7 @@ class BaarishService : Service() {
         val m = model ?: return
         if (voskSvc != null || inOverlay) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain', 'Baby', 'Bro', or 'Hi'") }
+        try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain', 'Ash', 'Baby', 'Bro', or 'Hi'") }
         catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
     }
 
@@ -136,9 +136,10 @@ class BaarishService : Service() {
         lastHeardDebug = txt
         val now = System.currentTimeMillis()
         if (isFinal || now - lastNotif > 1500) { lastNotif = now; setNotif("✅ Active (Heard: \"$txt\")") }
-        val phrases = listOf("hey rain", "hey reign", "hi rain", "hey baby", "ok baby", "hi baby", "hey bro", "ok bro", "hi bro",
-            "hi baarish", "hey baarish", "hey barish", "baarish", "barish", "bareesh", "bi racial", "biracial", "riches", "bearish", "hey irish")
-        val exactWords = setOf("rain", "reign", "rane", "baby", "babies", "bro", "grow", "pro", "hi")
+        val phrases = listOf("hey rain", "hey reign", "hi rain", "hey ash", "hi ash", "ok ash", "hey baby", "ok baby", "hi baby",
+            "hey bro", "ok bro", "hi bro", "hi baarish", "hey baarish", "hey barish", "baarish", "barish", "bareesh",
+            "bi racial", "biracial", "riches", "bearish", "hey irish")
+        val exactWords = setOf("rain", "reign", "rane", "ash", "baby", "babies", "bro", "grow", "pro", "hi")
         if (phrases.any { txt.contains(it) } || txt.split(Regex("\\s+")).any { it in exactWords }) triggerWake()
     }
 
@@ -256,9 +257,10 @@ class BaarishService : Service() {
             val ev = EdgeGlowView(this); edgeView = ev
             try { wm?.addView(ev, ep) } catch (_: Exception) { edgeView = null }
         }
-        val p = WindowManager.LayoutParams((148 * d).toInt(), (184 * d).toInt(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        val sz = (124 * d).toInt()
+        val p = WindowManager.LayoutParams(sz, sz, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; x = 0; y = (12 * d).toInt() }
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; x = 0; y = (24 * d).toInt() }
         val girl = AnimePopupView(this)
         var ix = 0; var iy = 0; var tx = 0f; var ty = 0f; var drag = false
         girl.setOnTouchListener { _, e ->
