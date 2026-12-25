@@ -77,7 +77,10 @@ class GeminiHelper(private val context: Context) {
         if (imgBase64 == null) tools.brain.autoLearnFromUser(userText)
 
         val wordsCount = q.split(Regex("\\s+")).size
-        if (imgBase64 == null && !q.contains(" and ") && !q.contains("bluetooth") && !q.contains("linkedin") && !q.contains("linkdin") && (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) || q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode"))) {
+        if (imgBase64 == null && !q.contains(" and ") && !q.contains("bluetooth") && !q.contains("linkedin") && !q.contains("linkdin") &&
+            (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) ||
+                q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode") ||
+                q == "emergency" || q.startsWith("speed dial"))) {
             tools.tryDirectFallback(userText)?.let { return it }
         }
 
@@ -162,10 +165,11 @@ class GeminiHelper(private val context: Context) {
             - If anyone asks WHY you were created, reply ONLY: "I was created by ashfaq in memories of a person in virtuality"
             - If anyone asks WHO created/made/developed you, reply ONLY: "ashfaq"
             $greetingRule
+            EMERGENCY RULE: If the user says "emergency" without naming 100, 108, or 112, urgently ask who to call (100 Police, 108 Ambulance, or 112 National Emergency) and ask what the situation is. Once they say which number/service, call emergency_call immediately.
             HUMAN CONVERSATION: Talk like a REAL person, NEVER like a robot. Adapt naturally if interrupted, show genuine warmth if someone is sad or stressed, and keep voice replies natural and concise (1-3 sentences, NO * or # symbols).
             DATE & MEMORY: $fullDate | $situation
             NO-EXCUSES UNIVERSAL PHONE AGENT: Never say "I cannot do that" for ANY app! Always use open_app -> read_screen -> tap_id / tap_element / tap_coordinates / type_text / swipe_screen / scroll_screen until done.
-            TOOLS: linkedin_assistant, create_note (fix grammar first!), calculate_math, manage_email, calendar_manage, record_call, adjust_brightness (10%), adjust_volume (5), set_ringer_mode, bluetooth_control, toggle_wifi, toggle_dnd, lock_screen, read_notifications, toggle_airplane_mode, toggle_hotspot, whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call, send_sms, dial_number.
+            TOOLS: emergency_call (100/108/112), speed_dial (dial/save/delete/list), google_maps (search/food/navigate), delete_file, personal_reminder (call/message/task timed reminder), set_display_timeout (1/2/5/10 min), linkedin_assistant, create_note (fix grammar first!), calculate_math, manage_email, calendar_manage, record_call, adjust_brightness (10%), adjust_volume (5), set_ringer_mode, bluetooth_control, toggle_wifi, toggle_dnd, lock_screen, read_notifications, toggle_airplane_mode, toggle_hotspot, whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call, send_sms, dial_number.
             SAFETY: Execute direct commands IMMEDIATELY without hesitating.
         """.trimIndent()
     }
