@@ -134,8 +134,19 @@ class MainActivity : AppCompatActivity() {
     private fun getGreeting(): String {
         val lang = prefs.getString("speech_lang", "en-IN") ?: "en-IN"
         val gender = prefs.getString("voice_gender", "female") ?: "female"
+        val uName = prefs.getString("user_name", "")?.trim() ?: ""
+        val isAshfaq = uName.lowercase().contains("ashfaq")
         val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val tod = when { hr < 12 -> "Good morning"; hr < 17 -> "Good afternoon"; else -> "Good evening" }
+
+        if (!isAshfaq) {
+            val who = uName.ifBlank { "sir or ma'am" }
+            return when {
+                lang.startsWith("te") -> "$tod $who, చెప్పండి"
+                lang.startsWith("hi") -> "$tod $who, बोलिए कैसे मदद करूँ"
+                else -> "$tod $who"
+            }
+        }
         return when {
             lang.startsWith("te") -> "చెప్పు బంగారం"
             lang.startsWith("hi") -> if (gender == "male") "बोलिए जी" else "बोलिए जान"
@@ -314,7 +325,4 @@ class MainActivity : AppCompatActivity() {
             else if (inConversation) startListeningForUser()
         }
         @JavascriptInterface fun speakText(text: String) = mainHandler.post { voiceEngine.speak(text, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
-        @JavascriptInterface fun copyText(text: String) = mainHandler.post { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Baarish", text)) }
-        @JavascriptInterface fun toggleWakeService() = mainHandler.post { toggleBackgroundService() }
-        @JavascriptInterface fun openConnect() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
-        @JavascriptInterface fun openAccessibility() = mainHandler
+        @JavascriptInterface fun copyText(text: String) = mainHandler.post { 
