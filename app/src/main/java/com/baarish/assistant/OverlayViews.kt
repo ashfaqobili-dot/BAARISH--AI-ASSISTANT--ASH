@@ -18,9 +18,9 @@ import kotlin.math.sin
 
 class EdgeGlowView(ctx: Context) : View(ctx) {
     var state = "LISTENING"
+    var emotion = "CALM"
     private var phase = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val cols = intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#3B82F6"), Color.parseColor("#EC4899"), Color.parseColor("#A855F7"), Color.parseColor("#00E5FF"))
     private val mat = Matrix()
 
     override fun onDraw(canvas: Canvas) {
@@ -28,6 +28,13 @@ class EdgeGlowView(ctx: Context) : View(ctx) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         phase = (phase + if (state == "THINKING") 4.5f else 2.4f) % 360f
+        val cols = when (emotion) {
+            "ANGRY" -> intArrayOf(Color.parseColor("#EF4444"), Color.parseColor("#F97316"), Color.parseColor("#EC4899"), Color.parseColor("#EF4444"))
+            "SAD" -> intArrayOf(Color.parseColor("#3B82F6"), Color.parseColor("#1D4ED8"), Color.parseColor("#22D3EE"), Color.parseColor("#3B82F6"))
+            "HAPPY" -> intArrayOf(Color.parseColor("#22D3EE"), Color.parseColor("#FACC15"), Color.parseColor("#EC4899"), Color.parseColor("#22D3EE"))
+            "CARING" -> intArrayOf(Color.parseColor("#EC4899"), Color.parseColor("#F43F5E"), Color.parseColor("#A855F7"), Color.parseColor("#EC4899"))
+            else -> intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#3B82F6"), Color.parseColor("#EC4899"), Color.parseColor("#A855F7"), Color.parseColor("#00E5FF"))
+        }
         val shader = SweepGradient(w / 2f, h / 2f, cols, null)
         mat.setRotate(phase, w / 2f, h / 2f); shader.setLocalMatrix(mat)
         paint.shader = shader
@@ -42,12 +49,14 @@ class EdgeGlowView(ctx: Context) : View(ctx) {
 
 class AnimePopupView(ctx: Context) : View(ctx) {
     var state = "LISTENING"
+    var emotion = "CALM"
     private var t = 0f
     private var mouthPulse = 0f
     private var cachedGender = ""
     private var avatarBmp: Bitmap? = null
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val ringP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val txtP = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val clip = Path()
     private val srcRect = Rect()
     private val dstRect = RectF()
@@ -58,16 +67,12 @@ class AnimePopupView(ctx: Context) : View(ctx) {
     private fun ensureBitmap() {
         val g = prefs.getString("voice_gender", "female") ?: "female"
         if (g == cachedGender && avatarBmp != null) return
-        cachedGender = g
-        avatarBmp?.recycle()
-        avatarBmp = null
+        cachedGender = g; avatarBmp?.recycle(); avatarBmp = null
         val base = if (g == "male") "ash_circle.png" else "baarish_circle.png"
-        val tries = listOf(base, base.replace(".png", ".jpg"), base.replace(".png", ".jpeg"))
-        for (name in tries) {
+        for (name in listOf(base, base.replace(".png", ".jpg"), base.replace(".png", ".jpeg"))) {
             try {
                 context.assets.open(name).use { s ->
-                    val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    avatarBmp = BitmapFactory.decodeStream(s, null, opts)
+                    avatarBmp = BitmapFactory.decodeStream(s, null, BitmapFactory.Options().apply { inSampleSize = 2 })
                     if (avatarBmp != null) return
                 }
             } catch (_: Exception) {}
@@ -80,19 +85,20 @@ class AnimePopupView(ctx: Context) : View(ctx) {
         if (w <= 0f || h <= 0f) return
         ensureBitmap()
 
-        t += 0.05f
-        mouthPulse *= 0.85f
-        val pulse = 1f + sin(t * 2.2f) * 0.025f + (if (state == "SPEAKING") mouthPulse * 0.07f else 0f)
+        t += 0.055f; mouthPulse *= 0.84f
+        val pulse = 1f + sin(t * 2.2f) * 0.025f + (if (state == "SPEAKING") mouthPulse * 0.09f else 0f)
         val cx = w / 2f; val cy = h / 2f
-        val r = (minOf(w, h) * 0.42f) * pulse
+        val r = (minOf(w, h) * 0.40f) * pulse
 
-        val auraCol = when (state) {
-            "THINKING" -> "#99A855F7"
-            "SPEAKING" -> "#9910B981"
-            else -> "#9900E5FF"
+        val auraCol = when (emotion) {
+            "ANGRY" -> "#BBEF4444"
+            "SAD" -> "#BB3B82F6"
+            "HAPPY" -> "#BBFACC15"
+            "CARING" -> "#BBEC4899"
+            else -> when (state) { "THINKING" -> "#99A855F7"; "SPEAKING" -> "#9910B981"; else -> "#9900E5FF" }
         }
-        p.shader = RadialGradient(cx, cy, r * 1.18f, Color.parseColor(auraCol), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        canvas.drawCircle(cx, cy, r * 1.18f, p); p.shader = null
+        p.shader = RadialGradient(cx, cy, r * 1.22f, Color.parseColor(auraCol), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r * 1.22f, p); p.shader = null
 
         val bmp = avatarBmp
         if (bmp != null) {
@@ -104,14 +110,23 @@ class AnimePopupView(ctx: Context) : View(ctx) {
             canvas.drawBitmap(bmp, srcRect, dstRect, p)
             canvas.restore()
         } else {
-            p.color = Color.parseColor("#0F172A")
-            canvas.drawCircle(cx, cy, r, p)
+            p.color = Color.parseColor("#0F172A"); canvas.drawCircle(cx, cy, r, p)
         }
 
-        ringP.strokeWidth = w * 0.028f
+        // Voice-synced ring
+        ringP.strokeWidth = w * (0.026f + if (state == "SPEAKING") mouthPulse * 0.02f else 0f)
         ringP.shader = SweepGradient(cx, cy, intArrayOf(Color.parseColor("#22D3EE"), Color.parseColor("#EC4899"), Color.parseColor("#A855F7"), Color.parseColor("#22D3EE")), null)
-        canvas.drawCircle(cx, cy, r, ringP)
-        ringP.shader = null
+        canvas.drawCircle(cx, cy, r, ringP); ringP.shader = null
+
+        // Emotion & Hand Gesture Badge at top-right rim
+        val badge = when (emotion) {
+            "ANGRY" -> "💢"; "SAD" -> "🫂"; "HAPPY" -> "🙌"; "CARING" -> "💗"
+            else -> when (state) { "THINKING" -> "🤔"; "SPEAKING" -> "👋"; else -> "🎙️" }
+        }
+        val bx = cx + r * 0.72f; val by = cy - r * 0.72f; val br = w * 0.12f
+        p.color = Color.parseColor("#E60B1020"); canvas.drawCircle(bx, by, br, p)
+        txtP.textSize = br * 1.15f
+        canvas.drawText(badge, bx, by + br * 0.4f, txtP)
 
         postInvalidateOnAnimation()
     }
