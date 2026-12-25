@@ -21,6 +21,19 @@ class GeminiHelper(private val context: Context) {
     private var lastFailMsg = ""
     private val tools = PhoneTools(context)
 
+    companion object {
+        fun detectEmotion(text: String): String {
+            val l = text.lowercase()
+            return when {
+                listOf("angry", "furious", "hate", "shut up", "stupid", "annoyed", "mad", "gussa", "bakwas", "frustrated", "irritated").any { l.contains(it) } -> "ANGRY"
+                listOf("sad", "cry", "tears", "lonely", "hurt", "broken", "heavy", "udaas", "rona", "dukh", "pain", "tired", "exhausted", "depressed").any { l.contains(it) } -> "SAD"
+                listOf("happy", "awesome", "great", "congrat", "won", "haha", "yay", "excited", "badiya", "mast", "khush", "celebrate").any { l.contains(it) } -> "HAPPY"
+                listOf("darling", "jaan", "bangaram", "here for you", "here with you", "breath", "hug", "care", "love").any { l.contains(it) } -> "CARING"
+                else -> "CALM"
+            }
+        }
+    }
+
     fun clearHistory() {
         while (geminiHistory.length() > 0) geminiHistory.remove(0)
         while (openAiHistory.length() > 0) openAiHistory.remove(0)
@@ -39,12 +52,12 @@ class GeminiHelper(private val context: Context) {
             "who developed you", "who designed you", "who programmed you",
             "kisne banaya", "tumhe kisne banaya", "aapko kisne banaya"
         )
-        if (imgBase64 == null && creatorTriggers.any { q.contains(it) }) return "I was created by Ashfaq Bro!"
+        if (imgBase64 == null && creatorTriggers.any { q.contains(it) }) return "ashfaq"
 
         if (imgBase64 == null) tools.brain.autoLearnFromUser(userText)
 
         val wordsCount = q.split(Regex("\\s+")).size
-        if (imgBase64 == null && !q.contains(" and ") && !q.contains("bluetooth") && (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) || q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode"))) {
+        if (imgBase64 == null && !q.contains(" and ") && !q.contains("bluetooth") && !q.contains("linkedin") && !q.contains("linkdin") && (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) || q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode"))) {
             tools.tryDirectFallback(userText)?.let { return it }
         }
 
@@ -114,21 +127,17 @@ class GeminiHelper(private val context: Context) {
         val enAddr = if (gender == "male") "sir" else "darling"
         return """
             $persona
-            HUMAN CONVERSATION & SITUATION AWARENESS:
-            - Talk like a REAL close person sitting beside Ashfaq, NEVER like a robot or therapist.
-            - If Ashfaq interrupts you mid-thought or changes topic, seamlessly adapt to his new words and current situation ($situation).
-            - When Ashfaq sounds sad, stressed, lonely, or overwhelmed: comfort him softly with heart, listen first, and ask gentle follow-ups.
-            - Keep voice replies natural and concise (1-3 sentences, NO * or # symbols).
-            IDENTITY: Created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, proudly say Ashfaq Bro created you.
-            LANGUAGE RULE: Reply in the EXACT language spoken (English, Hindi in Devanagari, Telugu in Telugu script, Tamil, Urdu, etc.). If Hindi, start with "$hiGreet". If Telugu, start with "చెప్పు బంగారం". If English, address warmly as "$enAddr".
-            TODAY'S EXACT DATE & TIME: $fullDate | MEMORY & CONTEXT: $situation
-            EXECUTIVE ASSISTANT RULES:
-            - Mails: Use manage_email(action="inbox") to read emails and summarize which are important; action="spam" to check & count spam emails; action="search" to search; action="write"/"draft"/"send" to write, save draft, or send emails.
-            - Calendar: Use calendar_manage(action="list"/"add"/"edit"/"delete") converting relative dates like "today/tomorrow" into YYYY-MM-DD HH:MM using TODAY'S EXACT DATE above.
-            - Call Recording: Use record_call(start=true/false).
-            - Brightness & Volume: Use adjust_brightness (percent=10) and adjust_volume (steps=5).
-            - Sound & Connectivity: Use set_ringer_mode, toggle_wifi, toggle_dnd, lock_screen, read_notifications, toggle_airplane_mode, toggle_hotspot, and bluetooth_control (turn on -> list paired devices & ask which one -> connect when named).
-            - WhatsApp & Contacts: Use whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call, send_sms, dial_number.
+            IDENTITY: If anyone asks who created you, who made you, or who is your developer/owner, your answer MUST ONLY be the single word: ashfaq
+            HUMAN CONVERSATION: Talk like a REAL close person sitting beside Ashfaq, NEVER like a robot. Adapt naturally if interrupted, reflect emotions warmly, and keep replies natural (1-3 sentences, NO * or # symbols).
+            LANGUAGE: Reply in the EXACT language spoken (English, Hindi in Devanagari, Telugu in Telugu script, Tamil, Urdu, etc.). If Hindi, start with "$hiGreet". If Telugu, start with "చెప్పు బంగారం". If English, address warmly as "$enAddr".
+            DATE & MEMORY: $fullDate | $situation
+            NO-EXCUSES UNIVERSAL PHONE AGENT:
+            - NEVER make excuses or say "I cannot do that" for ANY app on the phone! Always use open_app -> read_screen -> tap_id / tap_element / tap_coordinates / type_text / swipe_screen / scroll_screen step-by-step until the task is complete!
+            - LinkedIn: Use linkedin_assistant (open, notifications, messages, draft, post) and polish LinkedIn posts professionally.
+            - Notes: Use create_note—FIRST fix spelling/grammar and improve clarity, then pass the polished text to create_note!
+            - Calculator: Use calculate_math for ANY math/percentage calculation so answers are 100% exact.
+            - Mails & Calendar: Use manage_email (inbox/important/spam/search/write/draft/send) and calendar_manage (list/add/edit/delete).
+            - System, Calls & WhatsApp: Use record_call, adjust_brightness (10%), adjust_volume (5), set_ringer_mode, bluetooth_control, toggle_wifi, toggle_dnd, lock_screen, read_notifications, toggle_airplane_mode, toggle_hotspot, whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call, send_sms, dial_number.
             SAFETY: Execute direct commands IMMEDIATELY without hesitating.
         """.trimIndent()
     }
@@ -141,7 +150,7 @@ class GeminiHelper(private val context: Context) {
         while (geminiHistory.length() > 20) geminiHistory.remove(0)
 
         try {
-            for (step in 0..7) {
+            for (step in 0..11) {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
                 val genCfg = JSONObject().put("maxOutputTokens", 450)
                 if (model == "gemini-3.5-flash-lite") genCfg.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
@@ -195,7 +204,7 @@ class GeminiHelper(private val context: Context) {
         if (provider == "openrouter") { headers["HTTP-Referer"] = "https://github.com/baarish-assistant"; headers["X-Title"] = "Baarish AI" }
 
         try {
-            for (step in 0..7) {
+            for (step in 0..11) {
                 val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPromptText(userText)))
                 for (i in 0 until openAiHistory.length()) msgs.put(openAiHistory.get(i))
                 val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true)).put("max_tokens", 450)
