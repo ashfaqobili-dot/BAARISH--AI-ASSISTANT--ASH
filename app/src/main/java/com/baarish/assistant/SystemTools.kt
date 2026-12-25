@@ -11,11 +11,181 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import kotlin.math.roundToInt
 
 object SystemTools {
+
+    fun setDisplayTimeout(context: Context, minutes: Int): String {
+        val allowed = listOf(1, 2, 5, 10)
+        val mins = if (minutes in allowed) minutes else allowed.minByOrNull { kotlin.math.abs(it - minutes) } ?: 2
+        context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+            .edit().putInt("screen_timeout_mins", mins).apply()
+
+        if (!Settings.System.canWrite(context)) {
+            ContactTools.safeStart(context, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            })
+            return "Saved $mins min awake preference. Allow 'Modify system settings' for Baarish to apply it phone-wide!"
+        }
+        return try {
+            Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, mins * 60_000)
+            "Display awake timeout set to $mins minute${if (mins == 1) "" else "s"}."
+        } catch (e: Exception) {
+            "Could not set display timeout: ${e.message}"
+        }
+    }
+
+    fun getSpeedDials(context: Context): JSONArray {
+        val raw = context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+            .getString("speed_dials", "[]") ?: "[]"
+        return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+    }
+
+    fun saveSpeedDial(context: Context, label: String, number: String): String {
+        val cleanLabel = label.trim()
+        val cleanNum = number.replace(Regex("[^0-9+*#]"), "")
+        if (cleanLabel.isEmpty() || cleanNum.isEmpty()) return "Provide both a name and phone number."
+        val arr = getSpeedDials(context)
+        var updated = false
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("label").equals(cleanLabel, ignoreCase = true)) {
+                o.put("number", cleanNum); updated = true
+            }
+        }
+        if (!updated) arr.put(JSONObject().put("label", cleanLabel).put("number", cleanNum))
+        context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+            .edit().putString("speed_dials", arr.toString()).apply()
+        return "Saved speed dial '$cleanLabel' ($cleanNum)."
+    }
+
+    fun deleteSpeedDial(context: Context, label: String): String {
+        val q = label.trim().lowercase()
+        val arr = getSpeedDials(context)
+        val next = JSONArray()
+        var removed = false
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("label").lowercase() == q) removed = true else next.put(o)
+        }
+        context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+            .edit().putString("speed_dials", next.toString()).apply()
+        return if (removed) "Deleted speed dial '$label'." else "Speed dial '$label' not found."
+    }
+
+    fun dialSpeedDial(context: Context, label: String): String {
+        val arr = getSpeedDials(context)
+        if (arr.length() == 0) return "No speed dial numbers saved yet. Add them in Settings -> Speed Dial!"
+        val q = label.trim().lowercase()
+        var target: JSONObject? = null
+        if (q.isEmpty() && arr.length() == 1) {
+            target = arr.optJSONObject(0)
+        } else if (q.isNotEmpty()) {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optString("label").lowercase().contains(q) || (i + 1).toString() == q) {
+                    target = o; break
+                }
+            }
+        }
+        if (target == null) {
+            val list = (0 until arr.length()).mapNotNull {
+                val o = arr.optJSONObject(it) ?: return@mapNotNull null
+                "${it + 1}. ${o.optString("label")} (${o.optString("number")})"
+            }.joinToString(", ")
+            return "Which speed dial number should I call? Saved: $list"
+        }
+        val num = target.optString("number")
+        val lbl = target.optString("label")
+        return if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            ContactTools.safeStart(context, Intent(Intent.ACTION_CALL, Uri.parse("tel:$num")))
+            "Speed dialing $lbl ($num)."
+        } else {
+            ContactTools.safeStart(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num")))
+            "Opened dialer for speed dial $lbl ($num)."
+        }
+    }
+
+    fun emergencyCall(context: Context, number: String, situation: String): String {
+        val digits = number.replace(Regex("[^0-9]"), "")
+        if (digits !in listOf("100", "108", "112")) {
+            return "EMERGENCY: Ask the user urgently who to call — 100 (Police), 108 (Ambulance), or 112 (National Emergency) — and ask what the situation is."
+        }
+        val label = when (digits) { "100" -> "Police (100)"; "108" -> "Ambulance (108)"; else -> "National Emergency (112)" }
+        val intent = if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            Intent(Intent.ACTION_CALL, Uri.parse("tel:$digits"))
+        } else {
+            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))
+        }
+        ContactTools.safeStart(context, intent)
+        val note = if (situation.isNotBlank()) " Situation noted: $situation." else ""
+        return "Calling $label now.$note Stay safe!"
+    }
+
+    fun openGoogleMaps(context: Context, mode: String, query: String): String {
+        val q = query.trim().ifBlank { "best restaurants near me" }
+        val uri = when (mode.lowercase().trim()) {
+            "navigate", "directions", "route" -> Uri.parse("google.navigation:q=${Uri.encode(q)}")
+            "food", "eat", "restaurant", "restaurants" -> Uri.parse("geo:0,0?q=${Uri.encode(if (q.contains("food") || q.contains("restaurant") || q.contains("eat")) q else "best $q restaurants near me")}")
+            else -> Uri.parse("geo:0,0?q=${Uri.encode(q)}")
+        }
+        val mapsIntent = Intent(Intent.ACTION_VIEW, uri).apply { setPackage("com.google.android.apps.maps") }
+        if (context.packageManager.resolveActivity(mapsIntent, 0) != null) {
+            ContactTools.safeStart(context, mapsIntent)
+        } else {
+            ContactTools.safeStart(context, Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(q)}")))
+        }
+        return "Opened Google Maps for '$q'."
+    }
+
+    fun deleteFileByName(context: Context, fileName: String): String {
+        val q = fileName.trim().lowercase()
+        if (q.length < 2) return "Tell me the exact filename to delete."
+        val dirs = listOfNotNull(
+            context.filesDir,
+            context.getExternalFilesDir(null),
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+        )
+        for (d in dirs) {
+            val match = d.listFiles()?.firstOrNull { it.isFile && it.name.lowercase().contains(q) }
+            if (match != null) {
+                return if (match.delete()) {
+                    "Deleted file '${match.name}'."
+                } else {
+                    ContactTools.safeStart(context, Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                    })
+                    "Android 16 protected '${match.name}'. I opened Files so you can confirm deleting it."
+                }
+            }
+        }
+        try {
+            val cr = context.contentResolver
+            val uri = MediaStore.Files.getContentUri("external")
+            cr.query(uri, arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME),
+                "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?", arrayOf("%$q%"), null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val id = c.getLong(0)
+                    val disp = c.getString(1)
+                    val itemUri = Uri.withAppendedPath(uri, id.toString())
+                    val rows = cr.delete(itemUri, null, null)
+                    if (rows > 0) return "Deleted '$disp'."
+                }
+            }
+        } catch (_: Exception) {}
+        ContactTools.safeStart(context, Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+        })
+        return "Could not directly delete '$fileName' (may be protected by Android 16 Scoped Storage). Opened Files app."
+    }
 
     fun adjustBrightness(context: Context, direction: String, percentStep: Int = 10): String {
         if (!Settings.System.canWrite(context)) {
@@ -102,7 +272,7 @@ object SystemTools {
             am.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI)
             if (up) "Increased volume to $target out of $max." else "Decreased volume to $target out of $max."
         } catch (_: SecurityException) {
-            "Allow Do Not Disturb access in Settings -> Lock-Screen, Battery & SMS to change ringer volume."
+            "Allow Do Not Disturb access in Settings to change ringer volume."
         }
     }
 
@@ -135,7 +305,7 @@ object SystemTools {
 
     fun bluetoothControl(context: Context, action: String, deviceName: String): String {
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: return "Bluetooth not available."
-        if (!hasBtPerm(context)) return "Bluetooth permission not granted. Tap Settings -> Lock-Screen, Battery & SMS."
+        if (!hasBtPerm(context)) return "Bluetooth permission not granted."
         val act = action.lowercase().trim()
         val acc = BaarishAccessibilityService.instance
 
@@ -188,29 +358,3 @@ object SystemTools {
         acc.pressNav("quick_settings"); try { Thread.sleep(800) } catch (_: Exception) {}
         val qs = acc.readScreenSummary().lowercase()
         val lbl = listOf("Airplane mode", "Aeroplane mode", "Flight mode").firstOrNull { qs.contains(it.lowercase()) }
-        if (lbl != null && acc.tapByText(lbl)) { try { Thread.sleep(450) } catch (_: Exception) {}; acc.pressNav("back"); return if (turnOn) "Airplane mode on." else "Airplane mode off." }
-        ContactTools.safeStart(context, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); try { Thread.sleep(1000) } catch (_: Exception) {}
-        val row = acc.readScreenSummary().lines().firstOrNull { (it.contains("airplane", true) || it.contains("aeroplane", true) || it.contains("flight", true)) && (it.contains("[ON]") || it.contains("[OFF]")) }
-        val id = row?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
-        if (id != null && acc.tapById(id)) return if (turnOn) "Airplane mode on." else "Airplane mode off."
-        return "Opened Airplane Mode settings."
-    }
-
-    fun toggleHotspot(context: Context, turnOn: Boolean): String {
-        val acc = BaarishAccessibilityService.instance ?: run { ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS")); return "Opened Hotspot settings." }
-        acc.pressNav("quick_settings"); try { Thread.sleep(800) } catch (_: Exception) {}
-        if (acc.readScreenSummary().lowercase().contains("hotspot") && acc.tapByText("Hotspot")) { try { Thread.sleep(400) } catch (_: Exception) {}; acc.pressNav("back"); return if (turnOn) "Hotspot on." else "Hotspot off." }
-        ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS")); try { Thread.sleep(1000) } catch (_: Exception) {}
-        val scr = acc.readScreenSummary().lowercase()
-        if (scr.contains("wi-fi hotspot")) acc.tapByText("Wi-Fi hotspot") else if (scr.contains("personal hotspot")) acc.tapByText("Personal hotspot") else if (scr.contains("portable hotspot")) acc.tapByText("Portable hotspot")
-        try { Thread.sleep(700) } catch (_: Exception) {}
-        val sw = acc.readScreenSummary().lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
-        val id = sw?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
-        if (id != null) {
-            val isOn = sw.contains("[ON]")
-            if ((turnOn && !isOn) || (!turnOn && isOn)) { acc.tapById(id); return if (turnOn) "Hotspot on." else "Hotspot off." }
-            return if (turnOn) "Hotspot is already on." else "Hotspot is already off."
-        }
-        return "Opened Hotspot settings."
-    }
-}
