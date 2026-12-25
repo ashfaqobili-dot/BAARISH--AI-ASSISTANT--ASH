@@ -34,13 +34,16 @@ class PhoneTools(private val context: Context) {
             return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
         }
         return JSONArray().apply {
+            put(t("linkedin_assistant", "Open LinkedIn, read notifications/messages, or draft/publish a LinkedIn post.", listOf("action" to "open, notifications, messages, draft, or post", "post_text" to "Post text if drafting/posting"), listOf("action")))
+            put(t("create_note", "Correct grammar/spelling and save a note into the phone's Notes/Notepad app.", listOf("title" to "Short note title", "content" to "Corrected full note text"), listOf("content")))
+            put(t("calculate_math", "Accurately evaluate any math expression, percentage, or calculation.", listOf("expression" to "Math expression e.g. 18% of 4500 + 250"), listOf("expression")))
             put(t("record_call", "Start or stop recording the active phone call.", listOf("start" to "true to record, false to stop"), listOf("start"), mapOf("start" to "boolean")))
             put(t("manage_email", "Read Gmail inbox/important/spam, search emails, or write/draft/send email.", listOf("action" to "inbox, spam, search, write, draft, or send", "query" to "Search query", "to_email" to "Recipient", "subject" to "Subject", "body" to "Body"), listOf("action")))
-            put(t("calendar_manage", "Read, add, edit, or delete Google Calendar events.", listOf("action" to "list, add, edit, or delete", "title" to "Event title", "start_datetime" to "YYYY-MM-DD HH:MM", "duration_mins" to "Minutes (default 60)", "location" to "Location", "target_event" to "Existing event ID or title for edit/delete", "days_ahead" to "Days to list"), listOf("action"), mapOf("duration_mins" to "integer", "days_ahead" to "integer")))
+            put(t("calendar_manage", "Read, add, edit, or delete Google Calendar events.", listOf("action" to "list, add, edit, or delete", "title" to "Event title", "start_datetime" to "YYYY-MM-DD HH:MM", "duration_mins" to "Minutes", "location" to "Location", "target_event" to "Existing event ID/title", "days_ahead" to "Days"), listOf("action"), mapOf("duration_mins" to "integer", "days_ahead" to "integer")))
             put(t("adjust_brightness", "Increase or decrease screen brightness (default 10%).", listOf("direction" to "increase or decrease", "percent" to "Percent step (default 10)"), listOf("direction"), mapOf("percent" to "integer")))
             put(t("adjust_volume", "Increase or decrease phone volume (default 5 steps).", listOf("direction" to "increase or decrease", "steps" to "Steps (default 5)", "stream" to "media, ring, alarm, call"), listOf("direction"), mapOf("steps" to "integer")))
             put(t("set_ringer_mode", "Set ringer mode: vibrate, silent, or sound.", listOf("mode" to "vibrate, silent, or sound"), listOf("mode")))
-            put(t("bluetooth_control", "Turn Bluetooth on/off, list paired devices, or connect to a device.", listOf("action" to "on, off, or connect", "device_name" to "Device name"), listOf("action")))
+            put(t("bluetooth_control", "Turn Bluetooth on/off, list paired devices, or connect.", listOf("action" to "on, off, or connect", "device_name" to "Device name"), listOf("action")))
             put(t("toggle_wifi", "Turn Wi-Fi on or off.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("toggle_dnd", "Turn Do Not Disturb on or off.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("lock_screen", "Lock the phone screen.", emptyList(), emptyList()))
@@ -80,6 +83,9 @@ class PhoneTools(private val context: Context) {
         brain.recordHabit(name)
         val acc = BaarishAccessibilityService.instance
         return when (name) {
+            "linkedin_assistant" -> OfficeTools.linkedinAssistant(context, args.optString("action", "open"), args.optString("post_text"))
+            "create_note" -> OfficeTools.createNote(context, args.optString("title"), args.optString("content"))
+            "calculate_math" -> OfficeTools.evaluateMath(args.optString("expression"))
             "record_call" -> OfficeTools.recordCall(context, args.optBoolean("start", true))
             "manage_email" -> OfficeTools.manageEmail(context, args.optString("action", "inbox"), args.optString("query"), args.optString("to_email"), args.optString("subject"), args.optString("body"))
             "calendar_manage" -> when (args.optString("action", "list").lowercase()) {
@@ -162,7 +168,7 @@ class PhoneTools(private val context: Context) {
     }
 
     fun tryDirectFallback(rawText: String): String? {
-        val q = rawText.trim().lowercase().replace(" my ", " ").replace(" the ", " ")
+        val q = rawText.trim().lowercase().replace(" my ", " ").replace(" the ", " ").replace("linkdin", "linkedin")
         val rawDigits = rawText.replace(Regex("[^0-9]"), "")
         if (q.contains("brightness")) return SystemTools.adjustBrightness(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 10)
         if (q.contains("volume")) return SystemTools.adjustVolume(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 5)
@@ -177,10 +183,4 @@ class PhoneTools(private val context: Context) {
         if (q.contains("youtube") && q.split(" ").size <= 4) return ContactTools.launchApp(context, "youtube")
         if ((q.startsWith("call ") || q.contains(" ko call")) && !q.contains("whatsapp")) {
             val spk = q.contains("speaker") || q.contains("loudspeaker")
-            val name = q.replace("loudspeaker mein", "").replace("on speakerphone", "").replace("on speaker", "").replace("loudspeaker", "").replace("speaker", "").replace("ko call karo", "").replace("ko call", "").removePrefix("call ").replace("please", "").trim()
-            if (name.isNotEmpty()) return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", name).put("speakerphone", spk))
-        }
-        if ((q.startsWith("open ") || q.startsWith("launch ")) && !q.contains(" and ") && q.split(" ").size <= 3) return ContactTools.launchApp(context, q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim())
-        return null
-    }
-}
+            val name = q.replace("loudspe
