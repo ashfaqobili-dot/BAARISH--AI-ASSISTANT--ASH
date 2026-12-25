@@ -188,7 +188,7 @@ class BaarishService : Service() {
     private fun playChime() { try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {} }
 
     private fun startOverlay() {
-        inOverlay = true; silCnt = 0; showGirlOverlay()
+        inOverlay = true; silCnt = 0; showGirlOverlay(); setEmotion("CARING")
         if (getKey().isEmpty()) { speakBg("Please open Baarish and connect your AI key.", true); return }
         speakBg(getGreeting(), false)
     }
@@ -227,13 +227,19 @@ class BaarishService : Service() {
                         if (!inOverlay) return
                         val u = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim() ?: ""
                         if (u.isEmpty()) { silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else listenBg(); return }
-                        silCnt = 0; setState("THINKING")
+                        silCnt = 0; setState("THINKING"); setEmotion(GeminiHelper.detectEmotion(u))
                         val l = u.lowercase()
                         if (l in listOf("bye", "goodbye", "stop", "exit") || l.contains("bye baarish") || l.contains("that's all")) { inOverlay = false; speakBg("Okay, call me anytime!", true); return }
                         val key = getKey()
                         Thread {
                             val r = gemini.sendMessage(key, u)
-                            mh.post { if (inOverlay) { if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show(); speakBg(r, false) } }
+                            mh.post {
+                                if (inOverlay) {
+                                    setEmotion(GeminiHelper.detectEmotion("$u $r"))
+                                    if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
+                                    speakBg(r, false)
+                                }
+                            }
                         }.start()
                     }
                 })
@@ -260,7 +266,7 @@ class BaarishService : Service() {
             val ev = EdgeGlowView(this); edgeView = ev
             try { wm?.addView(ev, ep) } catch (_: Exception) { edgeView = null }
         }
-        val sz = (124 * d).toInt()
+        val sz = (128 * d).toInt()
         val p = WindowManager.LayoutParams(sz, sz, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; x = 0; y = (24 * d).toInt() }
@@ -276,10 +282,7 @@ class BaarishService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!drag) {
-                        if (popGirl?.state == "SPEAKING") { voice.stop(); playChime(); listenBg() }
-                        else finishOverlay()
-                    }
+                    if (!drag) { if (popGirl?.state == "SPEAKING") { voice.stop(); playChime(); listenBg() } else finishOverlay() }
                     true
                 }
                 else -> false
@@ -290,6 +293,7 @@ class BaarishService : Service() {
     }
 
     private fun setState(st: String) { mh.post { popGirl?.state = st; edgeView?.state = st } }
+    private fun setEmotion(em: String) { mh.post { popGirl?.emotion = em; edgeView?.emotion = em } }
 
     private fun hideGirlOverlay() {
         mh.post {
