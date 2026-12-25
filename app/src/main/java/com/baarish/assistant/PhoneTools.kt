@@ -34,6 +34,12 @@ class PhoneTools(private val context: Context) {
             return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
         }
         return JSONArray().apply {
+            put(t("emergency_call", "Call Indian emergency services: 100 (Police), 108 (Ambulance), or 112 (National Emergency). First ask who to call and the situation if not specified.", listOf("number" to "100, 108, or 112 (empty to prompt)", "situation" to "Emergency situation"), emptyList()))
+            put(t("speed_dial", "Dial, save, delete, or list personal speed dial numbers.", listOf("action" to "dial, save, delete, or list", "label" to "Contact label or slot number", "phone_number" to "Number when saving"), listOf("action")))
+            put(t("google_maps", "Open Google Maps for location search, food/restaurant suggestions, or navigation.", listOf("mode" to "search, food, or navigate", "query" to "Place, food, or destination"), listOf("query")))
+            put(t("delete_file", "Delete a file by name (respects Android 16 Scoped Storage).", listOf("file_name" to "Filename or partial name"), listOf("file_name")))
+            put(t("personal_reminder", "Set, list, or cancel personal reminders for call, message, or task at a specific time.", listOf("action" to "add, list, or cancel", "type" to "call, message, or task", "target" to "Person name or task title", "message" to "Message text or task details", "datetime" to "YYYY-MM-DD HH:MM or HH:MM", "minutes_from_now" to "Relative minutes"), listOf("action"), mapOf("minutes_from_now" to "integer")))
+            put(t("set_display_timeout", "Set display awake timeout to 1, 2, 5, or 10 minutes.", listOf("minutes" to "1, 2, 5, or 10"), listOf("minutes"), mapOf("minutes" to "integer")))
             put(t("linkedin_assistant", "Open LinkedIn, read notifications/messages, or draft/publish a LinkedIn post.", listOf("action" to "open, notifications, messages, draft, or post", "post_text" to "Post text if drafting/posting"), listOf("action")))
             put(t("create_note", "Correct grammar/spelling and save a note into the phone's Notes/Notepad app.", listOf("title" to "Short note title", "content" to "Corrected full note text"), listOf("content")))
             put(t("calculate_math", "Accurately evaluate any math expression, percentage, or calculation.", listOf("expression" to "Math expression e.g. 18% of 4500 + 250"), listOf("expression")))
@@ -83,6 +89,30 @@ class PhoneTools(private val context: Context) {
         brain.recordHabit(name)
         val acc = BaarishAccessibilityService.instance
         return when (name) {
+            "emergency_call" -> SystemTools.emergencyCall(context, args.optString("number", ""), args.optString("situation", ""))
+            "speed_dial" -> when (args.optString("action", "dial").lowercase()) {
+                "save", "add" -> SystemTools.saveSpeedDial(context, args.optString("label"), args.optString("phone_number"))
+                "delete", "remove" -> SystemTools.deleteSpeedDial(context, args.optString("label"))
+                "list" -> {
+                    val arr = SystemTools.getSpeedDials(context)
+                    if (arr.length() == 0) "No speed dials saved." else (0 until arr.length()).mapNotNull {
+                        val o = arr.optJSONObject(it) ?: return@mapNotNull null
+                        "${it + 1}. ${o.optString("label")}: ${o.optString("number")}"
+                    }.joinToString("\n")
+                }
+                else -> SystemTools.dialSpeedDial(context, args.optString("label"))
+            }
+            "google_maps" -> SystemTools.openGoogleMaps(context, args.optString("mode", "search"), args.optString("query"))
+            "delete_file" -> SystemTools.deleteFileByName(context, args.optString("file_name"))
+            "personal_reminder" -> when (args.optString("action", "add").lowercase()) {
+                "list" -> ReminderHelper.listPending(context)
+                "cancel", "delete" -> ReminderHelper.cancelReminder(context, args.optString("target").ifBlank { args.optString("message") })
+                else -> ReminderHelper.parseAndSchedule(
+                    context, args.optString("type", "task"), args.optString("target"),
+                    args.optString("message"), args.optString("datetime"), args.optInt("minutes_from_now", 0)
+                )
+            }
+            "set_display_timeout" -> SystemTools.setDisplayTimeout(context, args.optInt("minutes", 2))
             "linkedin_assistant" -> OfficeTools.linkedinAssistant(context, args.optString("action", "open"), args.optString("post_text"))
             "create_note" -> OfficeTools.createNote(context, args.optString("title"), args.optString("content"))
             "calculate_math" -> OfficeTools.evaluateMath(args.optString("expression"))
@@ -156,31 +186,4 @@ class PhoneTools(private val context: Context) {
             }
             "read_screen" -> acc?.readScreenSummary() ?: "Screen Control (Accessibility) is OFF."
             "tap_id" -> if (acc?.tapById(args.optInt("id", -1)) == true) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped." } else "Item not found."
-            "tap_element" -> if (acc?.tapByText(args.optString("text")) == true) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped." } else "Not found."
-            "tap_coordinates" -> if (acc?.tapPercent(args.optDouble("x_percent", 50.0).toFloat(), args.optDouble("y_percent", 50.0).toFloat(), args.optBoolean("long_press", false), args.optBoolean("double_tap", false)) == true) { try { Thread.sleep(700) } catch (_: Exception) {}; "Done." } else "Touch failed."
-            "swipe_screen" -> if (acc?.swipeGesture(args.optString("direction", "up")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Swiped." } else "Swipe failed."
-            "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", ""), args.optBoolean("submit", false)) == true) "Typed." else "No input field."
-            "scroll_screen" -> if (acc?.scrollScreen(args.optString("direction", "down")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Scrolled." } else "Could not scroll."
-            "press_navigation" -> { if (acc == null) return "Screen Control is OFF."; acc.pressNav(args.optString("action", "back")); "Done." }
-            "make_call", "send_sms" -> ContactTools.contactTool(context, name, args)
-            else -> "Unknown tool."
-        }
-    }
-
-    fun tryDirectFallback(rawText: String): String? {
-        val q = rawText.trim().lowercase().replace(" my ", " ").replace(" the ", " ").replace("linkdin", "linkedin")
-        val rawDigits = rawText.replace(Regex("[^0-9]"), "")
-        if (q.contains("brightness")) return SystemTools.adjustBrightness(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 10)
-        if (q.contains("volume")) return SystemTools.adjustVolume(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 5)
-        if (q.contains("vibrate") || q.contains("silent mode") || q.contains("sound mode")) return SystemTools.setRingerMode(context, if (q.contains("vibrate")) "vibrate" else if (q.contains("silent")) "silent" else "sound")
-        if (q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode")) return SystemTools.toggleAirplaneMode(context, !q.contains("off"))
-        if (q.contains("hotspot")) return SystemTools.toggleHotspot(context, !q.contains("off"))
-        if (q.contains("record") && q.contains("call")) return OfficeTools.recordCall(context, !q.contains("stop"))
-        if ((q.contains("dial") || q.contains("pad") || q.contains("type")) && rawDigits.length >= 6) return execute("dial_number", JSONObject().put("phone_number", rawDigits).put("call_now", false), "", "")
-        if (q.contains("flashlight") || q.contains("torch")) return execute("toggle_flashlight", JSONObject().put("turn_on", !q.contains("off")), "", "")
-        if ((q.contains("time") || q.contains("battery") || q.contains("date")) && q.length < 45) return execute("get_device_status", JSONObject(), "", "")
-        if (q.contains("weather") && q.contains(" in ")) { val city = q.substringAfter(" in ").trim(' ', '?', '.', '!').split(" ").take(2).joinToString(" "); if (city.isNotEmpty()) return NetTools.fetchWeather(city) }
-        if (q.contains("youtube") && q.split(" ").size <= 4) return ContactTools.launchApp(context, "youtube")
-        if ((q.startsWith("call ") || q.contains(" ko call")) && !q.contains("whatsapp")) {
-            val spk = q.contains("speaker") || q.contains("loudspeaker")
-            val name = q.replace("loudspe
+            "tap_element" -> if (acc?.tapByText(args.optString("text")) == true) { try { Thread.sleep(800) } catch (_: Exception) {}
