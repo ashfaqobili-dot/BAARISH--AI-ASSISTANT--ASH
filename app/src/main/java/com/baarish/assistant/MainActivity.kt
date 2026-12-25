@@ -23,11 +23,14 @@ import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.text.InputType
 import android.util.Base64
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,6 +54,7 @@ class MainActivity : AppCompatActivity() {
 
     private var pageLoaded = false
     private var pendingWakeUp = false
+    private var pendingReminder: String? = null
     private var inConversation = false
     private var wokenByVoice = false
     private var isMuted = false
@@ -85,8 +89,9 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { if (inConversation) endConversation("Stopped.") else finish() }
         })
 
+        pendingReminder = intent.getStringExtra("spoken_reminder")
         if (intent.getBooleanExtra("WAKE_UP", false)) pendingWakeUp = true
-        if (getActiveKey().isEmpty() && !pendingWakeUp) startActivity(Intent(this, ConnectActivity::class.java))
+        if (getActiveKey().isEmpty() && !pendingWakeUp && pendingReminder == null) startActivity(Intent(this, ConnectActivity::class.java))
     }
 
     private fun setupWebView() {
@@ -95,11 +100,97 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(BaarishBridge(), "BaarishBridge")
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
-                pageLoaded = true; callJs("window.onNativeStateSync && window.onNativeStateSync()")
-                if (pendingWakeUp) { pendingWakeUp = false; startConversation(true) }
+                pageLoaded = true
+                callJs("window.onNativeStateSync && window.onNativeStateSync()")
+                injectExtraSettingsButtons()
+                val rem = pendingReminder
+                if (!rem.isNullOrBlank()) {
+                    pendingReminder = null
+                    pendingWakeUp = false
+                    startReminderConversation(rem)
+                } else if (pendingWakeUp) {
+                    pendingWakeUp = false
+                    startConversation(true)
+                }
             }
         }
         webView.loadUrl("file:///android_asset/index.html")
+    }
+
+    private fun injectExtraSettingsButtons() {
+        val js = """
+            (function(){
+              if (document.getElementById('bExtraTools')) return;
+              var host = document.getElementById('settingsSheet') || document.getElementById('settingsModal') || document.querySelector('.settings-body') || document.body;
+              var box = document.createElement('div');
+              box.id = 'bExtraTools';
+              box.style.cssText = 'display:flex;gap:8px;padding:10px 14px;flex-wrap:wrap;justify-content:center;position:fixed;bottom:76px;right:10px;z-index:99;';
+              var b1 = document.createElement('button');
+              b1.textContent = '⚡ Speed Dial';
+              b1.style.cssText = 'padding:7px 12px;border-radius:99px;border:1px solid rgba(56,189,248,0.45);background:rgba(15,23,42,0.88);color:#7dd3fc;font-size:11px;font-weight:600;';
+              b1.onclick = function(){ window.BaarishBridge && window.BaarishBridge.openSpeedDialManager(); };
+              var b2 = document.createElement('button');
+              b2.textContent = '⏱ Awake Time';
+              b2.style.cssText = 'padding:7px 12px;border-radius:99px;border:1px solid rgba(168,85,247,0.45);background:rgba(15,23,42,0.88);color:#d8b4fe;font-size:11px;font-weight:600;';
+              b2.onclick = function(){ window.BaarishBridge && window.BaarishBridge.openDisplayTimeoutPicker(); };
+              box.appendChild(b1); box.appendChild(b2);
+              document.body.appendChild(box);
+            })();
+        """.trimIndent()
+        callJs(js)
+    }
+
+    private fun showSpeedDialDialog() {
+        val arr = SystemTools.getSpeedDials(this)
+        val items = (0 until arr.length()).mapNotNull {
+            val o = arr.optJSONObject(it) ?: return@mapNotNull null
+            "${it + 1}. ${o.optString("label")} — ${o.optString("number")}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Speed Dial Numbers")
+            .setItems(if (items.isNotEmpty()) items else arrayOf("No numbers saved yet")) { _, idx ->
+                if (idx in 0 until arr.length()) {
+                    val o = arr.optJSONObject(idx) ?: return@setItems
+                    val lbl = o.optString("label")
+                    AlertDialog.Builder(this).setTitle(lbl)
+                        .setMessage(o.optString("number"))
+                        .setPositiveButton("Call Now") { _, _ -> SystemTools.dialSpeedDial(this, lbl) }
+                        .setNegativeButton("Delete") { _, _ ->
+                            Toast.makeText(this, SystemTools.deleteSpeedDial(this, lbl), Toast.LENGTH_SHORT).show()
+                        }
+                        .setNeutralButton("Close", null).show()
+                }
+            }
+            .setPositiveButton("+ Add New") { _, _ -> showAddSpeedDialDialog() }
+            .setNegativeButton("Close", null).show()
+    }
+
+    private fun showAddSpeedDialDialog() {
+        val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 8) }
+        val etName = EditText(this).apply { hint = "Name (e.g. Mom, Dad, Bestie)" }
+        val etNum = EditText(this).apply { hint = "Phone number"; inputType = InputType.TYPE_CLASS_PHONE }
+        lay.addView(etName); lay.addView(etNum)
+        AlertDialog.Builder(this).setTitle("Add Speed Dial").setView(lay)
+            .setPositiveButton("Save") { _, _ ->
+                val res = SystemTools.saveSpeedDial(this, etName.text.toString(), etNum.text.toString())
+                Toast.makeText(this, res, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun showTimeoutDialog() {
+        val opts = arrayOf("1 minute", "2 minutes", "5 minutes", "10 minutes")
+        val vals = intArrayOf(1, 2, 5, 10)
+        val cur = prefs.getInt("screen_timeout_mins", 2)
+        val checked = vals.indexOf(cur).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle("Display Awake Timing")
+            .setSingleChoiceItems(opts, checked) { d, which ->
+                val res = SystemTools.setDisplayTimeout(this, vals[which])
+                Toast.makeText(this, res, Toast.LENGTH_LONG).show()
+                d.dismiss()
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun encodeResizedImage(uri: Uri): String? {
@@ -120,7 +211,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent); setIntent(intent)
-        if (intent.getBooleanExtra("WAKE_UP", false)) { if (pageLoaded) startConversation(true) else pendingWakeUp = true }
+        val rem = intent.getStringExtra("spoken_reminder")
+        if (!rem.isNullOrBlank()) {
+            if (pageLoaded) startReminderConversation(rem) else pendingReminder = rem
+        } else if (intent.getBooleanExtra("WAKE_UP", false)) {
+            if (pageLoaded) startConversation(true) else pendingWakeUp = true
+        }
     }
 
     private fun getActiveKey(): String {
@@ -152,6 +248,14 @@ class MainActivity : AppCompatActivity() {
             lang.startsWith("hi") -> if (gender == "male") "बोलिए जी" else "बोलिए जान"
             else -> if (gender == "male") "$tod sir" else "$tod, tell me darling"
         }
+    }
+
+    private fun startReminderConversation(prompt: String) {
+        if (BaarishService.isRunning) startService(Intent(this, BaarishService::class.java).apply { action = BaarishService.ACTION_PAUSE })
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        inConversation = true; wokenByVoice = true; isMuted = false; silenceCount = 0
+        callJs("window.onEmotionChange('CARING'); window.onAiStateChange('SPEAKING'); window.onAiReply(${JSONObject.quote(prompt)}, true);")
+        voiceEngine.speak(prompt, allowBargeIn = true) { if (inConversation && !isMuted) startListeningForUser() }
     }
 
     private fun startConversation(fromWakeWord: Boolean) {
@@ -256,73 +360,4 @@ class MainActivity : AppCompatActivity() {
 
     private fun runPermissionWizard() {
         requestBasicPermissions()
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (!pm.isIgnoringBatteryOptimizations(packageName)) { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply { data = Uri.parse("package:$packageName") }); return }
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Turn ON 'Allow display over other apps' for Baarish", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply { data = Uri.parse("package:$packageName") }); return
-        }
-        if (!Settings.System.canWrite(this)) {
-            Toast.makeText(this, "Turn ON 'Modify system settings' for Brightness control", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply { data = Uri.parse("package:$packageName") }); return
-        }
-        val nm = getSystemService(NotificationManager::class.java)
-        if (!nm.isNotificationPolicyAccessGranted) {
-            Toast.makeText(this, "Allow 'Do Not Disturb access' for Silent & DND mode", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !nm.canUseFullScreenIntent()) {
-            Toast.makeText(this, "Turn ON 'Full screen notifications' so Baarish wakes locked screen!", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply { data = Uri.parse("package:$packageName") }); return
-        }
-        AlertDialog.Builder(this).setTitle("Final Android 16 Setup")
-            .setMessage("Battery, Overlay, Brightness, DND & Lock-Screen Wake are ON!\n\nTo allow SMS & Finger Control:\nTap 'Open App Info' -> 3 dots (top-right) -> 'Allow restricted settings'.")
-            .setPositiveButton("Open App Info") { _, _ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply { data = Uri.parse("package:$packageName") }) }
-            .setNegativeButton("Done", null).show()
-    }
-
-    private fun requestBasicPermissions() {
-        val needed = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) needed.add(Manifest.permission.BLUETOOTH_CONNECT)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) needed.add(Manifest.permission.POST_NOTIFICATIONS)
-        val missing = needed.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), 100)
-    }
-
-    private fun destroyRecognizer() { try { speechRecognizer?.destroy() } catch (_: Exception) {} finally { speechRecognizer = null } }
-    override fun onDestroy() { destroyRecognizer(); voiceEngine.shutdown(); super.onDestroy() }
-
-    inner class BaarishBridge {
-        @JavascriptInterface fun sendChat(text: String) {
-            val key = getActiveKey()
-            if (key.isEmpty()) { mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }; return }
-            Thread {
-                val r = geminiHelper.sendMessage(key, text)
-                val emo = GeminiHelper.detectEmotion("$text $r")
-                callJs("window.onEmotionChange(${JSONObject.quote(emo)}); window.onAiReply(${JSONObject.quote(r)}, false); window.onAiStateChange('SPEAKING');")
-                mainHandler.post { voiceEngine.speak(r, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
-            }.start()
-        }
-        @JavascriptInterface fun sendImageChat(text: String, b64: String, mime: String) {
-            val key = getActiveKey()
-            if (key.isEmpty()) { mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }; return }
-            Thread {
-                val r = geminiHelper.sendImageMessage(key, text, b64, mime)
-                val emo = GeminiHelper.detectEmotion("$text $r")
-                callJs("window.onEmotionChange(${JSONObject.quote(emo)}); window.onAiReply(${JSONObject.quote(r)}, false); window.onAiStateChange('SPEAKING');")
-                mainHandler.post { voiceEngine.speak(r, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
-            }.start()
-        }
-        @JavascriptInterface fun pickImage() = mainHandler.post { pickImageLauncher.launch("image/*") }
-        @JavascriptInterface fun startVoiceMode() = mainHandler.post { startConversation(false) }
-        @JavascriptInterface fun stopVoiceMode() = mainHandler.post {
-            inConversation = false; destroyRecognizer(); voiceEngine.stop(); window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            if (prefs.getBoolean("service_enabled", false)) ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, BaarishService::class.java).apply { action = BaarishService.ACTION_RESUME })
-        }
-        @JavascriptInterface fun setVoiceMuted(muted: Boolean) = mainHandler.post {
-            isMuted = muted
-            if (muted) { destroyRecognizer(); voiceEngine.stop(); callJs("window.onAiStateChange('IDLE')") }
-            else if (inConversation) startListeningForUser()
-        }
-        @JavascriptInterface fun speakText(text: String) = mainHandler.post { voiceEngine.speak(text, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
-        @JavascriptInterface fun copyText(text: String) = mainHandler.post { 
+        val pm = getSystemService(Context.POWER_SERVICE
