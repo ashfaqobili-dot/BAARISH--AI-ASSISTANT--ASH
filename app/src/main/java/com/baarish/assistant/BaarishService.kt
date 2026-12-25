@@ -60,6 +60,7 @@ class BaarishService : Service() {
     private var stt: SpeechRecognizer? = null
     private var wm: WindowManager? = null
     private var edgeView: EdgeGlowView? = null
+    private var edgeParams: WindowManager.LayoutParams? = null
     private var popGirl: AnimePopupView? = null
     @Volatile private var waking = false
     private var inOverlay = false
@@ -176,8 +177,19 @@ class BaarishService : Service() {
         val p = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
         val lang = p.getString("speech_lang", "en-IN") ?: "en-IN"
         val gender = p.getString("voice_gender", "female") ?: "female"
+        val uName = p.getString("user_name", "")?.trim() ?: ""
+        val isAshfaq = uName.lowercase().contains("ashfaq")
         val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val tod = when { hr < 12 -> "Good morning"; hr < 17 -> "Good afternoon"; else -> "Good evening" }
+
+        if (!isAshfaq) {
+            val who = uName.ifBlank { "sir or ma'am" }
+            return when {
+                lang.startsWith("te") -> "$tod $who, చెప్పండి"
+                lang.startsWith("hi") -> "$tod $who, बोलिए कैसे मदद करूँ"
+                else -> "$tod $who"
+            }
+        }
         return when {
             lang.startsWith("te") -> "చెప్పు బంగారం"
             lang.startsWith("hi") -> if (gender == "male") "बोलिए जी" else "बोलिए जान"
@@ -263,8 +275,8 @@ class BaarishService : Service() {
             val ep = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
-            val ev = EdgeGlowView(this); edgeView = ev
-            try { wm?.addView(ev, ep) } catch (_: Exception) { edgeView = null }
+            val ev = EdgeGlowView(this); edgeView = ev; edgeParams = ep
+            try { wm?.addView(ev, ep) } catch (_: Exception) { edgeView = null; edgeParams = null }
         }
         val sz = (128 * d).toInt()
         val p = WindowManager.LayoutParams(sz, sz, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -292,13 +304,26 @@ class BaarishService : Service() {
         try { wm?.addView(girl, p); setState("LISTENING") } catch (_: Exception) { popGirl = null }
     }
 
-    private fun setState(st: String) { mh.post { popGirl?.state = st; edgeView?.state = st } }
+    private fun setState(st: String) {
+        mh.post {
+            popGirl?.state = st; edgeView?.state = st
+            val ev = edgeView; val ep = edgeParams
+            if (ev != null && ep != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    if (st == "THINKING") { ep.flags = ep.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND; ep.blurBehindRadius = 32 }
+                    else { ep.flags = ep.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv(); ep.blurBehindRadius = 0 }
+                    wm?.updateViewLayout(ev, ep)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
     private fun setEmotion(em: String) { mh.post { popGirl?.emotion = em; edgeView?.emotion = em } }
 
     private fun hideGirlOverlay() {
         mh.post {
             popGirl?.let { try { wm?.removeView(it) } catch (_: Exception) {} }; popGirl = null
-            edgeView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }; edgeView = null
+            edgeView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }; edgeView = null; edgeParams = null
         }
     }
 
