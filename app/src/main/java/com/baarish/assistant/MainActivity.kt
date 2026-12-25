@@ -244,26 +244,29 @@ class MainActivity : AppCompatActivity() {
     private fun runPermissionWizard() {
         requestBasicPermissions()
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (!pm.isIgnoringBatteryOptimizations(packageName)) { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMATIONS).apply { data = Uri.parse("package:$packageName") }); return }
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply { data = Uri.parse("package:$packageName") }); return }
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Turn ON 'Allow display over other apps' for Baarish", Toast.LENGTH_LONG).show()
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply { data = Uri.parse("package:$packageName") }); return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val nm = getSystemService(NotificationManager::class.java)
-            if (!nm.canUseFullScreenIntent()) {
-                Toast.makeText(this, "Turn ON 'Full screen notifications' so Baarish wakes locked screen!", Toast.LENGTH_LONG).show()
-                startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply { data = Uri.parse("package:$packageName") }); return
-            }
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) {
+            Toast.makeText(this, "Allow 'Do Not Disturb access' for Baarish (for Silent Mode)", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !nm.canUseFullScreenIntent()) {
+            Toast.makeText(this, "Turn ON 'Full screen notifications' so Baarish wakes locked screen!", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply { data = Uri.parse("package:$packageName") }); return
         }
         AlertDialog.Builder(this).setTitle("Final Android 16 Setup")
-            .setMessage("Battery, Overlay & Lock-Screen Wake are ON!\n\nTo allow SMS & Finger Control:\nTap 'Open App Info' -> 3 dots (top-right) -> 'Allow restricted settings'.")
+            .setMessage("Battery, Overlay, DND & Lock-Screen Wake are ON!\n\nTo allow SMS & Finger Control:\nTap 'Open App Info' -> 3 dots (top-right) -> 'Allow restricted settings'.")
             .setPositiveButton("Open App Info") { _, _ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply { data = Uri.parse("package:$packageName") }) }
             .setNegativeButton("Done", null).show()
     }
 
     private fun requestBasicPermissions() {
         val needed = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) needed.add(Manifest.permission.BLUETOOTH_CONNECT)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) needed.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = needed.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), 100)
@@ -316,7 +319,4 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun getNativeState(): String = JSONObject()
             .put("wakeOn", BaarishService.isRunning).put("lang", prefs.getString("speech_lang", "en-IN"))
             .put("speed", prefs.getFloat("tts_speed", 1.12f).toDouble()).put("voiceGender", prefs.getString("voice_gender", "female"))
-            .put("provider", prefs.getString("active_provider", "gemini")).put("model", prefs.getString("active_model", "gemini-3.5-flash-lite"))
-            .put("lastHeard", BaarishService.lastHeardDebug).toString()
-    }
-}
+            .put("provider", prefs.getString("active_provider", "gemini")).put("model", prefs.getString("
