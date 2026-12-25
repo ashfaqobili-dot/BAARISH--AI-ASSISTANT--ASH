@@ -48,6 +48,7 @@ class BaarishService : Service() {
         const val ACTION_PAUSE = "com.baarish.assistant.PAUSE"
         const val ACTION_RESUME = "com.baarish.assistant.RESUME"
         const val ACTION_STOP = "com.baarish.assistant.STOP"
+        const val ACTION_REMINDER_TRIGGER = "ACTION_REMINDER_TRIGGER"
         @Volatile var isRunning = false
         @Volatile var lastHeardDebug = "Waiting..."
     }
@@ -96,6 +97,18 @@ class BaarishService : Service() {
             ACTION_STOP -> { isRunning = false; endOverlay(); stopVosk(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
             ACTION_PAUSE -> { endOverlay(); stopVosk(); return START_STICKY }
             ACTION_RESUME -> { waking = false; if (!inOverlay) startVosk(); return START_STICKY }
+            ACTION_REMINDER_TRIGGER -> {
+                val n = mkNotif("Reminder active...")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
+                val prompt = intent.getStringExtra("spoken_reminder") ?: "You have a reminder!"
+                waking = true; stopVosk()
+                if (Settings.canDrawOverlays(this)) {
+                    mh.post { inOverlay = true; silCnt = 0; showGirlOverlay(); setEmotion("CARING"); speakBg(prompt, false) }
+                } else {
+                    launchFull(prompt)
+                }
+                return START_STICKY
+            }
             else -> {
                 val n = mkNotif("Starting 'Rain / Ash / Baby / Bro / Hi'...")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
@@ -151,18 +164,25 @@ class BaarishService : Service() {
         waking = true; stopVosk()
         val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         if (!km.isKeyguardLocked && Settings.canDrawOverlays(this)) { mh.post { startOverlay() }; return }
-        launchFull()
+        launchFull(null)
     }
 
-    private fun launchFull() {
+    private fun launchFull(reminderPrompt: String?) {
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             @Suppress("DEPRECATION")
             pm.newWakeLock(PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE, "Baarish::WL").acquire(5000L)
         } catch (_: Exception) {}
-        val wi = Intent(this, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); putExtra("WAKE_UP", true) }
+        val wi = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            putExtra("WAKE_UP", true)
+            if (!reminderPrompt.isNullOrBlank()) putExtra("spoken_reminder", reminderPrompt)
+        }
         val pi = PendingIntent.getActivity(this, 0, wi, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(this, "wk_ch").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Baarish is listening").setContentText("Tap to open").setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setFullScreenIntent(pi, true).setAutoCancel(true).build()
+        val n = NotificationCompat.Builder(this, "wk_ch").setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(if (reminderPrompt != null) "Baarish Reminder" else "Baarish is listening")
+            .setContentText(reminderPrompt ?: "Tap to open").setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL).setFullScreenIntent(pi, true).setAutoCancel(true).build()
         getSystemService(NotificationManager::class.java).notify(102, n)
         try { (BaarishAccessibilityService.instance ?: this).startActivity(wi) } catch (_: Exception) { waking = false; startVosk() }
     }
@@ -232,7 +252,7 @@ class BaarishService : Service() {
                                 silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else { playChime(); listenBg() }
                             }
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> listenBg()
-                            else -> { endOverlay(); launchFull() }
+                            else -> { endOverlay(); launchFull(null) }
                         }
                     }
                     override fun onResults(results: Bundle?) {
@@ -342,7 +362,4 @@ class BaarishService : Service() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED && context.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getBoolean("service_enabled", false)) {
-            ContextCompat.startForegroundService(context, Intent(context, BaarishService::class.java).apply { action = BaarishService.ACTION_START })
-        }
-    }
-}
+            ContextCompat.startForegroundService(context, Intent(context, BaarishService::class.java).apply { action = BaarishService.ACTION_STA
