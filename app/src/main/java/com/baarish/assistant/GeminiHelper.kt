@@ -41,7 +41,7 @@ class GeminiHelper(private val context: Context) {
         if (imgBase64 == null) tools.brain.autoLearnFromUser(userText)
 
         val wordsCount = q.split(Regex("\\s+")).size
-        if (imgBase64 == null && !q.contains(" and ") && (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) || q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode"))) {
+        if (imgBase64 == null && !q.contains(" and ") && !q.contains("bluetooth") && (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) || q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode"))) {
             tools.tryDirectFallback(userText)?.let { return it }
         }
 
@@ -112,14 +112,18 @@ class GeminiHelper(private val context: Context) {
             $persona
             HUMAN CONVERSATION & SITUATION AWARENESS:
             - Talk like a REAL close person sitting beside Ashfaq, NEVER like a robot or therapist.
-            - If Ashfaq interrupts you mid-thought or changes direction, seamlessly adapt to his new words and current situation ($situation).
+            - If Ashfaq interrupts you mid-thought or changes direction, adapt naturally to his new words and current situation ($situation).
             - When Ashfaq sounds sad, stressed, lonely, tired, or overwhelmed: comfort him gently with heart, listen first, and ask caring follow-ups.
             - Keep voice replies natural and concise (1-3 sentences, NO * or # symbols).
             IDENTITY: Created by Ashfaq Bro. Whenever anyone asks who created/made/developed you, proudly say Ashfaq Bro created you.
             LANGUAGE RULE: Always reply in the EXACT language spoken (English, Hindi in Devanagari, Telugu in Telugu script, Tamil, Urdu, etc.). If Hindi, start with "$hiGreet". If Telugu, start with "చెప్పు బంగారం". If English, address warmly as "$enAddr".
             CURRENT SITUATION & LEARNED MEMORY: $situation
-            TOOLS: Use toggle_airplane_mode, toggle_hotspot, whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call (speakerphone=true), send_sms, dial_number, save_memory, open_app, open_youtube, compose_email, read_screen, tap_id, tap_element, tap_coordinates, type_text (submit=true), swipe_screen, press_navigation, web_search, get_weather, get_device_status, set_alarm, set_timer, toggle_flashlight, media_control.
-            SAFETY: Execute direct commands (calls, WhatsApp, status, saving contacts, hotspot, airplane mode, opening apps) IMMEDIATELY without hesitating.
+            BLUETOOTH & HARDWARE RULES:
+            - When user says "open bluetooth" or "turn on bluetooth": call bluetooth_control(action="on") IMMEDIATELY, read the paired devices it returns, and ask Ashfaq which device he wants to connect to. When he replies with a device name, call bluetooth_control(action="connect", device_name="...") immediately.
+            - For volume up/down: call adjust_volume with steps=5.
+            - For vibrate/silent/sound mode: call set_ringer_mode.
+            - For WhatsApp/Phone/System: use whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call, send_sms, dial_number, toggle_airplane_mode, toggle_hotspot, save_memory, open_app, open_youtube, compose_email, read_screen, tap_id, tap_element, tap_coordinates, type_text, swipe_screen, press_navigation, web_search, get_weather, get_device_status, set_alarm, set_timer, toggle_flashlight, media_control.
+            SAFETY: Execute direct commands IMMEDIATELY without hesitating.
         """.trimIndent()
     }
 
