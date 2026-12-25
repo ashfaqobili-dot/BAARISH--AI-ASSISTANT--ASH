@@ -151,13 +151,14 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         inConversation = true; wokenByVoice = fromWakeWord; isMuted = false; silenceCount = 0
         if (fromWakeWord) callJs("document.getElementById('voiceOverlay').classList.remove('hidden'); inVoiceOverlay = true; setState('SPEAKING');")
-        callJs("window.onAiStateChange('SPEAKING')")
+        callJs("window.onEmotionChange('CARING'); window.onAiStateChange('SPEAKING');")
         voiceEngine.speak(getGreeting(), allowBargeIn = false) { if (inConversation && !isMuted) startListeningForUser() }
     }
 
-    private fun speakAndContinue(text: String) {
+    private fun speakAndContinue(text: String, userText: String = "") {
         val clean = text.replace("*", "").replace("#", "")
-        callJs("window.onAiStateChange('SPEAKING'); window.onAiReply(${JSONObject.quote(clean)}, true);")
+        val emo = GeminiHelper.detectEmotion("$userText $clean")
+        callJs("window.onEmotionChange(${JSONObject.quote(emo)}); window.onAiStateChange('SPEAKING'); window.onAiReply(${JSONObject.quote(clean)}, true);")
         voiceEngine.speak(clean, allowBargeIn = true) { if (inConversation && !isMuted) startListeningForUser() }
     }
 
@@ -192,12 +193,13 @@ class MainActivity : AppCompatActivity() {
                         if (!inConversation) return
                         val u = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim() ?: ""
                         if (u.isEmpty()) { silenceCount++; if (silenceCount >= 2) endConversation("Going back to sleep.") else startListeningForUser(); return }
-                        silenceCount = 0; callJs("window.onVoiceRecognized(${JSONObject.quote(u)})")
+                        silenceCount = 0; val emo = GeminiHelper.detectEmotion(u)
+                        callJs("window.onEmotionChange(${JSONObject.quote(emo)}); window.onVoiceRecognized(${JSONObject.quote(u)});")
                         val l = u.lowercase()
                         if (l in listOf("bye", "goodbye", "stop", "exit") || l.contains("bye baarish") || l.contains("that's all")) { endConversation("Okay, call me anytime!"); return }
                         callJs("window.onAiStateChange('THINKING')")
                         val key = getActiveKey()
-                        Thread { val r = geminiHelper.sendMessage(key, u); mainHandler.post { if (inConversation) speakAndContinue(r) } }.start()
+                        Thread { val r = geminiHelper.sendMessage(key, u); mainHandler.post { if (inConversation) speakAndContinue(r, u) } }.start()
                     }
                 })
             }
@@ -283,12 +285,22 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun sendChat(text: String) {
             val key = getActiveKey()
             if (key.isEmpty()) { mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }; return }
-            Thread { val r = geminiHelper.sendMessage(key, text); callJs("window.onAiReply(${JSONObject.quote(r)}, false)") }.start()
+            Thread {
+                val r = geminiHelper.sendMessage(key, text)
+                val emo = GeminiHelper.detectEmotion("$text $r")
+                callJs("window.onEmotionChange(${JSONObject.quote(emo)}); window.onAiReply(${JSONObject.quote(r)}, false); window.onAiStateChange('SPEAKING');")
+                mainHandler.post { voiceEngine.speak(r, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
+            }.start()
         }
         @JavascriptInterface fun sendImageChat(text: String, b64: String, mime: String) {
             val key = getActiveKey()
             if (key.isEmpty()) { mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }; return }
-            Thread { val r = geminiHelper.sendImageMessage(key, text, b64, mime); callJs("window.onAiReply(${JSONObject.quote(r)}, false)") }.start()
+            Thread {
+                val r = geminiHelper.sendImageMessage(key, text, b64, mime)
+                val emo = GeminiHelper.detectEmotion("$text $r")
+                callJs("window.onEmotionChange(${JSONObject.quote(emo)}); window.onAiReply(${JSONObject.quote(r)}, false); window.onAiStateChange('SPEAKING');")
+                mainHandler.post { voiceEngine.speak(r, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
+            }.start()
         }
         @JavascriptInterface fun pickImage() = mainHandler.post { pickImageLauncher.launch("image/*") }
         @JavascriptInterface fun startVoiceMode() = mainHandler.post { startConversation(false) }
@@ -305,19 +317,4 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun copyText(text: String) = mainHandler.post { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Baarish", text)) }
         @JavascriptInterface fun toggleWakeService() = mainHandler.post { toggleBackgroundService() }
         @JavascriptInterface fun openConnect() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
-        @JavascriptInterface fun openAccessibility() = mainHandler.post { openAccessibilitySetup() }
-        @JavascriptInterface fun openPermissions() = mainHandler.post { runPermissionWizard() }
-        @JavascriptInterface fun clearNativeHistory() = geminiHelper.clearHistory()
-        @JavascriptInterface fun setVoiceGender(gender: String) {
-            prefs.edit().putString("voice_gender", gender).apply()
-            mainHandler.post {
-                voiceEngine.applyAndroidSettings(null)
-                val preview = if (gender == "male") "Ash systems online, sir." else "Hey darling, I'm right here."
-                voiceEngine.speak(preview, allowBargeIn = false)
-            }
-        }
-        @JavascriptInterface fun saveVoiceSettings(lang: String, speed: Float) {
-            prefs.edit().putString("speech_lang", lang).putFloat("tts_speed", speed).apply()
-            mainHandler.post { voiceEngine.applyAndroidSettings(null) }
-        }
-        @JavascriptInterface fun getN
+        @JavascriptInterface fun openAccessibility() = mainHandler
