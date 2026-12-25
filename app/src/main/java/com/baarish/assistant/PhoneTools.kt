@@ -34,37 +34,44 @@ class PhoneTools(private val context: Context) {
             return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
         }
         return JSONArray().apply {
-            put(t("adjust_volume", "Increase or decrease phone volume by steps (default 5).", listOf("direction" to "increase or decrease", "steps" to "Steps (default 5)", "stream" to "media, ring, alarm, or call"), listOf("direction"), mapOf("steps" to "integer")))
-            put(t("set_ringer_mode", "Set phone sound profile: vibrate, silent, or sound.", listOf("mode" to "vibrate, silent, or sound"), listOf("mode")))
-            put(t("bluetooth_control", "Turn Bluetooth on/off, list paired devices, or connect to a named device.", listOf("action" to "on, off, or connect", "device_name" to "Optional device name to connect"), listOf("action")))
-            put(t("whatsapp_call", "Make a WhatsApp voice or video call to a contact.", listOf("contact_name" to "Contact name", "video_call" to "true for video", "speakerphone" to "true for loudspeaker"), listOf("contact_name"), mapOf("video_call" to "boolean", "speakerphone" to "boolean")))
-            put(t("whatsapp_message", "Send a WhatsApp message to any contact.", listOf("contact_name" to "Contact name", "message" to "Message text"), listOf("contact_name", "message")))
-            put(t("whatsapp_view_status", "Open WhatsApp status, view a contact's status, optionally like and reply.", listOf("contact_name" to "Contact name or empty", "like_status" to "true to like", "reply_text" to "Comment text"), emptyList(), mapOf("like_status" to "boolean")))
-            put(t("save_contact", "Save a new contact name and phone number.", listOf("name" to "Contact name", "phone_number" to "Phone number"), listOf("name", "phone_number")))
-            put(t("search_contacts", "Look up saved phone contacts by name.", listOf("query" to "Name to search"), listOf("query")))
-            put(t("make_call", "Make a normal SIM phone call. speakerphone=true for loudspeaker.", listOf("contact_name" to "Contact name or digits", "speakerphone" to "Loudspeaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
-            put(t("send_sms", "Send SMS to a contact.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
-            put(t("dial_number", "Open dialing pad with number typed or call digits.", listOf("phone_number" to "Digits", "call_now" to "true to dial"), listOf("phone_number"), mapOf("call_now" to "boolean")))
-            put(t("toggle_airplane_mode", "Turn Airplane / Aeroplane Mode ON or OFF.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+            put(t("record_call", "Start or stop recording the active phone call.", listOf("start" to "true to record, false to stop"), listOf("start"), mapOf("start" to "boolean")))
+            put(t("manage_email", "Read Gmail inbox/important/spam, search emails, or write/draft/send email.", listOf("action" to "inbox, spam, search, write, draft, or send", "query" to "Search query", "to_email" to "Recipient", "subject" to "Subject", "body" to "Body"), listOf("action")))
+            put(t("calendar_manage", "Read, add, edit, or delete Google Calendar events.", listOf("action" to "list, add, edit, or delete", "title" to "Event title", "start_datetime" to "YYYY-MM-DD HH:MM", "duration_mins" to "Minutes (default 60)", "location" to "Location", "target_event" to "Existing event ID or title for edit/delete", "days_ahead" to "Days to list"), listOf("action"), mapOf("duration_mins" to "integer", "days_ahead" to "integer")))
+            put(t("adjust_brightness", "Increase or decrease screen brightness (default 10%).", listOf("direction" to "increase or decrease", "percent" to "Percent step (default 10)"), listOf("direction"), mapOf("percent" to "integer")))
+            put(t("adjust_volume", "Increase or decrease phone volume (default 5 steps).", listOf("direction" to "increase or decrease", "steps" to "Steps (default 5)", "stream" to "media, ring, alarm, call"), listOf("direction"), mapOf("steps" to "integer")))
+            put(t("set_ringer_mode", "Set ringer mode: vibrate, silent, or sound.", listOf("mode" to "vibrate, silent, or sound"), listOf("mode")))
+            put(t("bluetooth_control", "Turn Bluetooth on/off, list paired devices, or connect to a device.", listOf("action" to "on, off, or connect", "device_name" to "Device name"), listOf("action")))
+            put(t("toggle_wifi", "Turn Wi-Fi on or off.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+            put(t("toggle_dnd", "Turn Do Not Disturb on or off.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+            put(t("lock_screen", "Lock the phone screen.", emptyList(), emptyList()))
+            put(t("read_notifications", "Read current phone notifications.", emptyList(), emptyList()))
+            put(t("whatsapp_call", "WhatsApp voice or video call.", listOf("contact_name" to "Name", "video_call" to "Video", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("video_call" to "boolean", "speakerphone" to "boolean")))
+            put(t("whatsapp_message", "Send WhatsApp message to contact.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
+            put(t("whatsapp_view_status", "Open WhatsApp status, like, and comment.", listOf("contact_name" to "Name or empty", "like_status" to "Like", "reply_text" to "Reply"), emptyList(), mapOf("like_status" to "boolean")))
+            put(t("save_contact", "Save new contact name and number.", listOf("name" to "Name", "phone_number" to "Number"), listOf("name", "phone_number")))
+            put(t("search_contacts", "Search saved contacts.", listOf("query" to "Name"), listOf("query")))
+            put(t("make_call", "SIM phone call. speakerphone=true for loudspeaker.", listOf("contact_name" to "Name or digits", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
+            put(t("send_sms", "Send SMS to contact.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
+            put(t("dial_number", "Open dialing pad with digits or call.", listOf("phone_number" to "Digits", "call_now" to "Call"), listOf("phone_number"), mapOf("call_now" to "boolean")))
+            put(t("toggle_airplane_mode", "Turn Airplane Mode ON or OFF.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("toggle_hotspot", "Turn Mobile Hotspot ON or OFF.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("save_memory", "Remember a personal fact permanently.", listOf("key" to "Label", "value" to "Fact"), listOf("key", "value")))
-            put(t("web_search", "Search live web for news, cricket, or facts.", listOf("query" to "Query"), listOf("query")))
+            put(t("web_search", "Search live web for news, cricket, facts.", listOf("query" to "Query"), listOf("query")))
             put(t("get_weather", "Get live weather for a city.", listOf("city" to "City"), listOf("city")))
-            put(t("get_device_status", "Get current time, date, day, and battery.", emptyList(), emptyList()))
-            put(t("set_alarm", "Set an alarm.", listOf("hour" to "0-23", "minute" to "0-59", "label" to "Label"), listOf("hour", "minute"), mapOf("hour" to "integer", "minute" to "integer")))
-            put(t("set_timer", "Set a timer in seconds.", listOf("seconds" to "Seconds", "label" to "Label"), listOf("seconds"), mapOf("seconds" to "integer")))
+            put(t("get_device_status", "Get current time, date, day, battery.", emptyList(), emptyList()))
+            put(t("set_alarm", "Set alarm.", listOf("hour" to "0-23", "minute" to "0-59", "label" to "Label"), listOf("hour", "minute"), mapOf("hour" to "integer", "minute" to "integer")))
+            put(t("set_timer", "Set timer in seconds.", listOf("seconds" to "Seconds", "label" to "Label"), listOf("seconds"), mapOf("seconds" to "integer")))
             put(t("toggle_flashlight", "Turn torch on or off.", listOf("turn_on" to "true or false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("media_control", "Music: play, pause, next, previous.", listOf("action" to "Action"), listOf("action")))
-            put(t("open_app", "Open any app like WhatsApp, YouTube, Gmail, Chrome, Phone.", listOf("app_name" to "App name"), listOf("app_name")))
-            put(t("open_youtube", "Open YouTube and search for a video.", listOf("query" to "Query"), listOf("query")))
-            put(t("compose_email", "Compose an email.", listOf("to_email" to "To", "subject" to "Subject", "body" to "Body"), listOf("to_email", "subject", "body")))
-            put(t("read_screen", "Read numbered buttons, icons, inputs on screen.", emptyList(), emptyList()))
-            put(t("tap_id", "Click item [number] from read_screen.", listOf("id" to "Number ID"), listOf("id"), mapOf("id" to "integer")))
-            put(t("tap_element", "Tap button matching text.", listOf("text" to "Visible text"), listOf("text")))
-            put(t("tap_coordinates", "Tap/long_press/double_tap at screen %.", listOf("x_percent" to "X 1-99", "y_percent" to "Y 1-99", "long_press" to "Hold", "double_tap" to "Double"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
-            put(t("swipe_screen", "Swipe: up, down, left, right.", listOf("direction" to "Direction"), listOf("direction")))
-            put(t("type_text", "Type into input box on screen.", listOf("text" to "Text", "field_hint" to "Hint", "submit" to "Enter"), listOf("text"), mapOf("submit" to "boolean")))
-            put(t("scroll_screen", "Scroll screen up or down.", listOf("direction" to "up or down"), listOf("direction")))
+            put(t("open_app", "Open any installed app.", listOf("app_name" to "App name"), listOf("app_name")))
+            put(t("open_youtube", "Open YouTube and search.", listOf("query" to "Query"), listOf("query")))
+            put(t("read_screen", "Read numbered UI items on screen.", emptyList(), emptyList()))
+            put(t("tap_id", "Click item [number] from read_screen.", listOf("id" to "ID"), listOf("id"), mapOf("id" to "integer")))
+            put(t("tap_element", "Tap item matching text.", listOf("text" to "Text"), listOf("text")))
+            put(t("tap_coordinates", "Tap/long_press/double_tap at %.", listOf("x_percent" to "X", "y_percent" to "Y", "long_press" to "Hold", "double_tap" to "Double"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
+            put(t("swipe_screen", "Swipe: up, down, left, right.", listOf("direction" to "Dir"), listOf("direction")))
+            put(t("type_text", "Type into input box.", listOf("text" to "Text", "field_hint" to "Hint", "submit" to "Enter"), listOf("text"), mapOf("submit" to "boolean")))
+            put(t("scroll_screen", "Scroll up or down.", listOf("direction" to "Dir"), listOf("direction")))
             put(t("press_navigation", "back, home, recents, notifications, quick_settings, screenshot.", listOf("action" to "Action"), listOf("action")))
         }
     }
@@ -73,9 +80,22 @@ class PhoneTools(private val context: Context) {
         brain.recordHabit(name)
         val acc = BaarishAccessibilityService.instance
         return when (name) {
+            "record_call" -> OfficeTools.recordCall(context, args.optBoolean("start", true))
+            "manage_email" -> OfficeTools.manageEmail(context, args.optString("action", "inbox"), args.optString("query"), args.optString("to_email"), args.optString("subject"), args.optString("body"))
+            "calendar_manage" -> when (args.optString("action", "list").lowercase()) {
+                "add" -> CalendarTools.addEvent(context, args.optString("title"), args.optString("start_datetime"), args.optInt("duration_mins", 60), args.optString("location"))
+                "edit" -> CalendarTools.editEvent(context, args.optString("target_event"), args.optString("title"), args.optString("start_datetime"), args.optInt("duration_mins", 60), args.optString("location"))
+                "delete" -> CalendarTools.deleteEvent(context, args.optString("target_event").ifBlank { args.optString("title") })
+                else -> CalendarTools.listEvents(context, args.optInt("days_ahead", 7))
+            }
+            "adjust_brightness" -> SystemTools.adjustBrightness(context, args.optString("direction", "increase"), args.optInt("percent", 10))
             "adjust_volume" -> SystemTools.adjustVolume(context, args.optString("direction", "increase"), args.optInt("steps", 5), args.optString("stream", "media"))
             "set_ringer_mode" -> SystemTools.setRingerMode(context, args.optString("mode", "sound"))
             "bluetooth_control" -> SystemTools.bluetoothControl(context, args.optString("action", "on"), args.optString("device_name", ""))
+            "toggle_wifi" -> SystemTools.toggleWifi(context, args.optBoolean("turn_on", true))
+            "toggle_dnd" -> SystemTools.toggleDnd(context, args.optBoolean("turn_on", true))
+            "lock_screen" -> SystemTools.lockScreen()
+            "read_notifications" -> SystemTools.readNotifications()
             "toggle_airplane_mode" -> SystemTools.toggleAirplaneMode(context, args.optBoolean("turn_on", true))
             "toggle_hotspot" -> SystemTools.toggleHotspot(context, args.optBoolean("turn_on", true))
             "whatsapp_call" -> WhatsAppTools.callContact(context, args.optString("contact_name"), args.optBoolean("video_call", false), args.optBoolean("speakerphone", false))
@@ -83,15 +103,12 @@ class PhoneTools(private val context: Context) {
             "whatsapp_view_status" -> WhatsAppTools.viewStatus(context, args.optString("contact_name"), args.optBoolean("like_status", false), args.optString("reply_text"))
             "save_contact" -> ContactTools.saveContact(context, args.optString("name"), args.optString("phone_number"))
             "search_contacts" -> ContactTools.searchContactsText(context, args.optString("query"))
-            "save_memory" -> {
-                val k = args.optString("key").trim(); val v = args.optString("value").trim()
-                if (k.isNotEmpty() && v.isNotEmpty()) { brain.saveFact(k, v); "Remembered: $k = $v." } else "Nothing saved."
-            }
+            "save_memory" -> { val k = args.optString("key").trim(); val v = args.optString("value").trim(); if (k.isNotEmpty() && v.isNotEmpty()) { brain.saveFact(k, v); "Remembered." } else "Nothing saved." }
             "dial_number" -> {
                 val digits = args.optString("phone_number").replace(Regex("[^0-9+*#]"), "")
-                if (digits.isEmpty()) return "No valid phone number found."
+                if (digits.isEmpty()) return "No valid phone number."
                 if (args.optBoolean("call_now", false) && ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-                    ContactTools.safeStart(context, Intent(Intent.ACTION_CALL, Uri.parse("tel:$digits"))); "Calling $digits now."
+                    ContactTools.safeStart(context, Intent(Intent.ACTION_CALL, Uri.parse("tel:$digits"))); "Calling $digits."
                 } else { ContactTools.safeStart(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits"))); "Opened dialing pad with $digits." }
             }
             "web_search" -> NetTools.webSearch(args.optString("query"), provider, apiKey)
@@ -115,7 +132,7 @@ class PhoneTools(private val context: Context) {
                 val on = args.optBoolean("turn_on", true)
                 try {
                     val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-                    val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return "No flashlight found."
+                    val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } ?: return "No flashlight."
                     cm.setTorchMode(id, on); if (on) "Flashlight on." else "Flashlight off."
                 } catch (_: Exception) { "Could not toggle flashlight." }
             }
@@ -131,13 +148,9 @@ class PhoneTools(private val context: Context) {
                 ContactTools.safeStart(context, if (context.packageManager.resolveActivity(yt, 0) != null) yt else Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")))
                 try { Thread.sleep(1000) } catch (_: Exception) {}; "Opened YouTube search for '$q'."
             }
-            "compose_email" -> {
-                ContactTools.safeStart(context, Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(args.optString("to_email"))}?subject=${Uri.encode(args.optString("subject"))}&body=${Uri.encode(args.optString("body"))}")))
-                "Opened email compose window."
-            }
             "read_screen" -> acc?.readScreenSummary() ?: "Screen Control (Accessibility) is OFF."
             "tap_id" -> if (acc?.tapById(args.optInt("id", -1)) == true) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped." } else "Item not found."
-            "tap_element" -> if (acc?.tapByText(args.optString("text")) == true) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped." } else "Not found on screen."
+            "tap_element" -> if (acc?.tapByText(args.optString("text")) == true) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped." } else "Not found."
             "tap_coordinates" -> if (acc?.tapPercent(args.optDouble("x_percent", 50.0).toFloat(), args.optDouble("y_percent", 50.0).toFloat(), args.optBoolean("long_press", false), args.optBoolean("double_tap", false)) == true) { try { Thread.sleep(700) } catch (_: Exception) {}; "Done." } else "Touch failed."
             "swipe_screen" -> if (acc?.swipeGesture(args.optString("direction", "up")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Swiped." } else "Swipe failed."
             "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", ""), args.optBoolean("submit", false)) == true) "Typed." else "No input field."
@@ -151,13 +164,12 @@ class PhoneTools(private val context: Context) {
     fun tryDirectFallback(rawText: String): String? {
         val q = rawText.trim().lowercase().replace(" my ", " ").replace(" the ", " ")
         val rawDigits = rawText.replace(Regex("[^0-9]"), "")
+        if (q.contains("brightness")) return SystemTools.adjustBrightness(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 10)
         if (q.contains("volume")) return SystemTools.adjustVolume(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 5)
-        if (q.contains("vibrate") || q.contains("silent mode") || q.contains("sound mode")) {
-            return SystemTools.setRingerMode(context, if (q.contains("vibrate")) "vibrate" else if (q.contains("silent")) "silent" else "sound")
-        }
-        if (q.contains("bluetooth")) return SystemTools.bluetoothControl(context, if (q.contains("off")) "off" else "on", "")
+        if (q.contains("vibrate") || q.contains("silent mode") || q.contains("sound mode")) return SystemTools.setRingerMode(context, if (q.contains("vibrate")) "vibrate" else if (q.contains("silent")) "silent" else "sound")
         if (q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode")) return SystemTools.toggleAirplaneMode(context, !q.contains("off"))
         if (q.contains("hotspot")) return SystemTools.toggleHotspot(context, !q.contains("off"))
+        if (q.contains("record") && q.contains("call")) return OfficeTools.recordCall(context, !q.contains("stop"))
         if ((q.contains("dial") || q.contains("pad") || q.contains("type")) && rawDigits.length >= 6) return execute("dial_number", JSONObject().put("phone_number", rawDigits).put("call_now", false), "", "")
         if (q.contains("flashlight") || q.contains("torch")) return execute("toggle_flashlight", JSONObject().put("turn_on", !q.contains("off")), "", "")
         if ((q.contains("time") || q.contains("battery") || q.contains("date")) && q.length < 45) return execute("get_device_status", JSONObject(), "", "")
@@ -168,9 +180,7 @@ class PhoneTools(private val context: Context) {
             val name = q.replace("loudspeaker mein", "").replace("on speakerphone", "").replace("on speaker", "").replace("loudspeaker", "").replace("speaker", "").replace("ko call karo", "").replace("ko call", "").removePrefix("call ").replace("please", "").trim()
             if (name.isNotEmpty()) return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", name).put("speakerphone", spk))
         }
-        if ((q.startsWith("open ") || q.startsWith("launch ")) && !q.contains(" and ") && q.split(" ").size <= 3) {
-            return ContactTools.launchApp(context, q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim())
-        }
+        if ((q.startsWith("open ") || q.startsWith("launch ")) && !q.contains(" and ") && q.split(" ").size <= 3) return ContactTools.launchApp(context, q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim())
         return null
     }
 }
