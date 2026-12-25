@@ -12,6 +12,56 @@ let pendingPhoto = null;
 let chats = JSON.parse(localStorage.getItem("baarish_chats") || "[]");
 let activeChatId = null;
 
+function injectSciFiTheme() {
+  if (document.getElementById("scifiCss")) return;
+  const st = document.createElement("style");
+  st.id = "scifiCss";
+  st.textContent = `
+    body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:0; background:repeating-linear-gradient(0deg, rgba(56,189,248,0.025) 0px, rgba(56,189,248,0.025) 1px, transparent 1px, transparent 4px); }
+    .msg.ai { border:1px solid rgba(56,189,248,0.38); box-shadow:0 0 14px rgba(34,211,238,0.12), inset 0 0 10px rgba(56,189,248,0.06); }
+    .msg.user { background:linear-gradient(135deg, rgba(14,165,233,0.85), rgba(168,85,247,0.85)); border:1px solid rgba(236,72,153,0.4); box-shadow:0 0 14px rgba(168,85,247,0.22); }
+    body.ash-theme .msg.user { background:linear-gradient(135deg, rgba(2,132,199,0.9), rgba(59,130,246,0.9)); border-color:rgba(56,189,248,0.55); }
+    body.ash-theme .msg.ai { border-color:rgba(56,189,248,0.5); box-shadow:0 0 16px rgba(56,189,248,0.18); }
+    .hud-ring { position:absolute; inset:-14px; pointer-events:none; z-index:3; animation:hudSpin 16s linear infinite; opacity:0.75; }
+    .hud-ring-inner { position:absolute; inset:-6px; pointer-events:none; z-index:3; animation:hudSpinRev 10s linear infinite; opacity:0.65; }
+    .avatar-stage.thinking .hud-ring { animation-duration:3s; opacity:1; }
+    .avatar-stage.speaking .hud-ring-inner { animation-duration:3.5s; opacity:1; }
+    .hero.compact .hud-ring, .hero.compact .hud-ring-inner, .hero.compact .hud-telemetry { display:none; }
+    .hud-telemetry { font-family:monospace; font-size:9.5px; letter-spacing:1.1px; color:#38bdf8; background:rgba(3,7,18,0.72); border:1px solid rgba(56,189,248,0.35); padding:3px 10px; border-radius:99px; margin-top:4px; text-transform:uppercase; }
+    body.thinking-blur .topbar, body.thinking-blur .chat-scroll, body.thinking-blur .composer, body.thinking-blur .bottom-nav, body.thinking-blur #photoPreviewBar { filter:blur(8px); transition:filter 0.25s ease; }
+    body.thinking-blur .voice-overlay { backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px); }
+    @keyframes hudSpin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+    @keyframes hudSpinRev { from{transform:rotate(360deg)} to{transform:rotate(0deg)} }
+  `;
+  document.head.appendChild(st);
+}
+
+function mountHudRing(containerId, idx) {
+  const host = document.getElementById(containerId);
+  if (!host || host.querySelector(".hud-ring")) return;
+  const ring = document.createElement("div");
+  ring.className = "hud-ring";
+  ring.innerHTML = `<svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="50" r="47" fill="none" stroke="#22d3ee" stroke-width="0.8" stroke-dasharray="14 6 4 6"/><circle cx="50" cy="50" r="44" fill="none" stroke="#ec4899" stroke-width="0.6" stroke-dasharray="2 5"/></svg>`;
+  const inner = document.createElement("div");
+  inner.className = "hud-ring-inner";
+  inner.innerHTML = `<svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="50" r="46" fill="none" stroke="#38bdf8" stroke-width="0.9" stroke-dasharray="24 18"/></svg>`;
+  host.appendChild(ring); host.appendChild(inner);
+  ensureEmotionBadge(containerId, "emoBadge_" + idx);
+}
+
+function updateHudTelemetry() {
+  let tel = document.getElementById("hudTelemetry");
+  const copy = document.querySelector(".hero-copy");
+  if (!tel && copy) {
+    tel = document.createElement("div"); tel.id = "hudTelemetry"; tel.className = "hud-telemetry";
+    copy.appendChild(tel);
+  }
+  if (!tel) return;
+  const name = currentGender === "male" ? "ASH.CORE" : "BAARISH.CORE";
+  const act = { IDLE: "STANDBY • READY", LISTENING: "MIC.CAPTURE • ACTIVE", THINKING: "NEURAL.PROCESS • THINKING", SPEAKING: "VOICE.SYNTH • STREAMING" }[aiState] || "ONLINE";
+  tel.textContent = `${name} | ${act} | EMO:${currentEmotion}`;
+}
+
 function setImgSafe(el, pngName) {
   if (!el || el.dataset.target === pngName) return;
   el.dataset.target = pngName;
@@ -27,9 +77,8 @@ function ensureEmotionBadge(containerId, badgeId) {
   if (!host) return null;
   let b = document.getElementById(badgeId);
   if (!b) {
-    b = document.createElement("div");
-    b.id = badgeId;
-    b.style.cssText = "position:absolute;top:6px;right:6px;z-index:5;width:30px;height:30px;border-radius:50%;background:rgba(11,16,32,0.85);border:1px solid rgba(56,189,248,0.5);display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 0 10px rgba(0,0,0,0.5);pointer-events:none;";
+    b = document.createElement("div"); b.id = badgeId;
+    b.style.cssText = "position:absolute;top:6px;right:6px;z-index:5;width:30px;height:30px;border-radius:50%;background:rgba(11,16,32,0.88);border:1px solid rgba(56,189,248,0.55);display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 0 10px rgba(0,0,0,0.5);pointer-events:none;";
     host.appendChild(b);
   }
   return b;
@@ -42,28 +91,29 @@ function applyEmotionVisuals() {
     HAPPY: "radial-gradient(circle, rgba(250,204,21,0.52), rgba(34,211,238,0.28), transparent 72%)",
     CARING: "radial-gradient(circle, rgba(236,72,153,0.55), rgba(168,85,247,0.28), transparent 72%)"
   }[currentEmotion];
-
   const badgeIcon = { ANGRY: "💢", SAD: "🫂", HAPPY: "🙌", CARING: "💗" }[currentEmotion]
     || { LISTENING: "🎙️", THINKING: "🤔", SPEAKING: "👋" }[aiState] || "✨";
 
   ["homeAvatar", "voiceAvatar"].forEach((id, i) => {
-    const el = document.getElementById(id);
-    if (!el) return;
+    const el = document.getElementById(id); if (!el) return;
     const aura = el.querySelector(".avatar-aura");
     if (aura) aura.style.background = emoGlow || "";
     const b = ensureEmotionBadge(id, "emoBadge_" + i);
     if (b) b.textContent = badgeIcon;
   });
+  updateHudTelemetry();
 }
 
 function applyPersonaVisuals(g) {
   currentGender = g === "male" ? "male" : "female";
+  document.body.classList.toggle("ash-theme", currentGender === "male");
   const prefix = currentGender === "male" ? "ash" : "baarish";
   const isCompact = document.getElementById("heroSection")?.classList.contains("compact");
   const titleEl = document.getElementById("heroTitle");
   if (titleEl) titleEl.textContent = currentGender === "male" ? "Hello, I'm Ash." : "Hello, I'm Baarish.";
   setImgSafe(document.getElementById("homeImg"), isCompact ? `${prefix}_circle.png` : `${prefix}_stage.png`);
   setImgSafe(document.getElementById("voiceImg"), `${prefix}_circle.png`);
+  updateHudTelemetry();
 }
 
 let t = 0;
@@ -94,12 +144,9 @@ function animLoop() {
     if (hImg && aiState === "SPEAKING") {
       const isComp = document.getElementById("heroSection")?.classList.contains("compact");
       hImg.style.transform = isComp ? `scale(${(1.36 + mouthPulse * 0.08).toFixed(3)})` : `scale(${(1 + mouthPulse * 0.03).toFixed(3)})`;
-    } else if (hImg) {
-      hImg.style.transform = "";
-    }
+    } else if (hImg) hImg.style.transform = "";
   }
-  audioLevel *= 0.9;
-  mouthPulse *= 0.85;
+  audioLevel *= 0.9; mouthPulse *= 0.85;
   requestAnimationFrame(animLoop);
 }
 
@@ -229,6 +276,7 @@ function toggleVoiceMute() { isMuted = !isMuted; document.getElementById("btnVoi
 
 function setState(s) {
   aiState = s;
+  document.body.classList.toggle("thinking-blur", s === "THINKING");
   const lbl = { IDLE: "● Ready", LISTENING: "● Listening...", THINKING: "● Thinking...", SPEAKING: "● Speaking..." }[s] || "● Ready";
   document.getElementById("homeStatusPill").textContent = lbl;
   document.getElementById("voiceStateLabel").textContent = lbl.replace("● ", "");
@@ -248,7 +296,12 @@ function updateSpeedLabel(v) { document.getElementById("speedVal").textContent =
 function pickGender(g) { bridge?.setVoiceGender?.(g); updateGenderButtons(g); applyPersonaVisuals(g); showToast(g === "male" ? "Male (Ash) active!" : "Female (Baarish) active!"); }
 function updateGenderButtons(g) { document.getElementById("btnVoiceFemale")?.classList.toggle("primary", g !== "male"); document.getElementById("btnVoiceMale")?.classList.toggle("primary", g === "male"); }
 function saveVoicePrefs() { bridge?.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value)); }
-function saveUserName() { localStorage.setItem("baarish_user", document.getElementById("etUserName").value.trim()); showToast("Profile saved"); }
+function saveUserName() {
+  const n = document.getElementById("etUserName").value.trim();
+  localStorage.setItem("baarish_user", n);
+  bridge?.setUserName?.(n);
+  showToast("Profile saved");
+}
 function nativeCall(fn) { if (bridge && typeof bridge[fn] === "function") bridge[fn](); }
 
 function syncNativeState() {
@@ -260,6 +313,7 @@ function syncNativeState() {
     document.getElementById("toggleWakeWord").checked = !!st.wakeOn;
     document.getElementById("selLang").value = st.lang || "en-IN";
     document.getElementById("rangeSpeed").value = st.speed || 1.12; updateSpeedLabel(st.speed || 1.12);
+    if (st.userName) { document.getElementById("etUserName").value = st.userName; localStorage.setItem("baarish_user", st.userName); }
     updateGenderButtons(st.voiceGender || "female"); applyPersonaVisuals(st.voiceGender || "female");
     document.getElementById("profProvider").textContent = `${st.provider || "gemini"} (${st.model || ""})`;
     document.getElementById("profWakeDebug").textContent = st.lastHeard || "Waiting...";
@@ -283,9 +337,6 @@ window.onNativeStateSync = () => syncNativeState();
 window.openVoiceFromWake = () => openVoiceMode();
 
 window.addEventListener("DOMContentLoaded", () => {
-  if (localStorage.getItem("baarish_theme") === "light") { document.body.classList.add("light-theme"); document.getElementById("toggleTheme").checked = true; }
-  document.getElementById("toggleAnim").checked = animEnabled; document.body.classList.toggle("no-anim", !animEnabled);
-  document.getElementById("etUserName").value = localStorage.getItem("baarish_user") || "";
-  document.getElementById("chatInput").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); sendChat(); } });
-  animLoop(); syncNativeState();
-});
+  injectSciFiTheme();
+  mountHudRing("homeAvatar", 0); mountHudRing("voiceAvatar", 1);
+  if (localStorage.getItem("baarish_
