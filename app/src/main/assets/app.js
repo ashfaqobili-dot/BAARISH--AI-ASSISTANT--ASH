@@ -1,5 +1,6 @@
 const bridge = window.BaarishBridge || null;
 let aiState = "IDLE";
+let currentEmotion = "CALM";
 let currentGender = "female";
 let animEnabled = localStorage.getItem("baarish_anim") !== "0";
 let audioLevel = 0.2;
@@ -12,14 +13,47 @@ let chats = JSON.parse(localStorage.getItem("baarish_chats") || "[]");
 let activeChatId = null;
 
 function setImgSafe(el, pngName) {
-  if (!el) return;
-  if (el.dataset.target === pngName) return;
+  if (!el || el.dataset.target === pngName) return;
   el.dataset.target = pngName;
   el.onerror = () => {
     if (el.src.endsWith(".png")) el.src = pngName.replace(".png", ".jpg");
     else if (el.src.endsWith(".jpg")) el.src = pngName.replace(".png", ".jpeg");
   };
   el.src = pngName;
+}
+
+function ensureEmotionBadge(containerId, badgeId) {
+  const host = document.getElementById(containerId);
+  if (!host) return null;
+  let b = document.getElementById(badgeId);
+  if (!b) {
+    b = document.createElement("div");
+    b.id = badgeId;
+    b.style.cssText = "position:absolute;top:6px;right:6px;z-index:5;width:30px;height:30px;border-radius:50%;background:rgba(11,16,32,0.85);border:1px solid rgba(56,189,248,0.5);display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 0 10px rgba(0,0,0,0.5);pointer-events:none;";
+    host.appendChild(b);
+  }
+  return b;
+}
+
+function applyEmotionVisuals() {
+  const emoGlow = {
+    ANGRY: "radial-gradient(circle, rgba(239,68,68,0.6), rgba(249,115,22,0.28), transparent 72%)",
+    SAD: "radial-gradient(circle, rgba(59,130,246,0.55), rgba(30,64,175,0.28), transparent 72%)",
+    HAPPY: "radial-gradient(circle, rgba(250,204,21,0.52), rgba(34,211,238,0.28), transparent 72%)",
+    CARING: "radial-gradient(circle, rgba(236,72,153,0.55), rgba(168,85,247,0.28), transparent 72%)"
+  }[currentEmotion];
+
+  const badgeIcon = { ANGRY: "💢", SAD: "🫂", HAPPY: "🙌", CARING: "💗" }[currentEmotion]
+    || { LISTENING: "🎙️", THINKING: "🤔", SPEAKING: "👋" }[aiState] || "✨";
+
+  ["homeAvatar", "voiceAvatar"].forEach((id, i) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const aura = el.querySelector(".avatar-aura");
+    if (aura) aura.style.background = emoGlow || "";
+    const b = ensureEmotionBadge(id, "emoBadge_" + i);
+    if (b) b.textContent = badgeIcon;
+  });
 }
 
 function applyPersonaVisuals(g) {
@@ -39,7 +73,7 @@ function renderWave() {
   const ctx = c.getContext("2d"), w = c.width, h = c.height, mid = h / 2;
   ctx.clearRect(0, 0, w, h);
   const active = aiState === "LISTENING" || aiState === "SPEAKING";
-  const amp = active ? 8 + audioLevel * 18 + mouthPulse * 8 : aiState === "THINKING" ? 7 : 3;
+  const amp = active ? 8 + audioLevel * 18 + mouthPulse * 9 : aiState === "THINKING" ? 7 : 3;
   ["#22d3ee", "#ec4899", "#a855f7"].forEach((col, idx) => {
     ctx.beginPath(); ctx.strokeStyle = col; ctx.lineWidth = 2.2;
     for (let x = 0; x <= w; x += 4) {
@@ -53,13 +87,15 @@ function renderWave() {
 function animLoop() {
   if (animEnabled) {
     t += 0.035;
-    if (inVoiceOverlay) {
-      renderWave();
-      const vImg = document.getElementById("voiceImg");
-      if (vImg) {
-        const sc = 1.36 + (aiState === "SPEAKING" ? mouthPulse * 0.08 : aiState === "LISTENING" ? audioLevel * 0.06 : 0);
-        vImg.style.transform = `scale(${sc.toFixed(3)})`;
-      }
+    const sc = 1.36 + (aiState === "SPEAKING" ? mouthPulse * 0.09 : aiState === "LISTENING" ? audioLevel * 0.06 : 0);
+    const vImg = document.getElementById("voiceImg");
+    if (inVoiceOverlay) { renderWave(); if (vImg) vImg.style.transform = `scale(${sc.toFixed(3)})`; }
+    const hImg = document.getElementById("homeImg");
+    if (hImg && aiState === "SPEAKING") {
+      const isComp = document.getElementById("heroSection")?.classList.contains("compact");
+      hImg.style.transform = isComp ? `scale(${(1.36 + mouthPulse * 0.08).toFixed(3)})` : `scale(${(1 + mouthPulse * 0.03).toFixed(3)})`;
+    } else if (hImg) {
+      hImg.style.transform = "";
     }
   }
   audioLevel *= 0.9;
@@ -80,7 +116,7 @@ function startNewChat() {
   activeChatId = "chat_" + Date.now();
   document.getElementById("chatMessages").innerHTML = "";
   document.getElementById("heroSection").classList.remove("compact");
-  applyPersonaVisuals(currentGender);
+  currentEmotion = "CALM"; applyEmotionVisuals(); applyPersonaVisuals(currentGender);
   clearPhoto(); nativeCall("clearNativeHistory"); switchTab("home"); showToast("New chat started");
 }
 
@@ -90,9 +126,9 @@ function launchExplore(mode) {
     chat: "Hey! I'm right here—tell me whatever is on your mind today.",
     study: "Act as my AI Study Partner. Ask me what subject I'm studying and explain it clearly.",
     code: "Act as my Coding Assistant. Ask what language or coding bug I need help with.",
-    research: "Ask me today's live news, weather, cricket score, or tell me to open YouTube or Gmail!",
-    planner: "Ask me my top tasks today, or tell me to set an alarm or timer.",
-    reminder: "Tell me to turn on hotspot, tap, swipe, call on speaker, or message on WhatsApp!"
+    research: "Ask me today's live news, weather, LinkedIn notifications, or emails!",
+    planner: "Ask me to edit your Google Calendar, save a note, or set an alarm!",
+    reminder: "Tell me to turn on hotspot, bluetooth, brightness, airplane mode, or call on WhatsApp!"
   };
   startNewChat();
   if (mode === "chat" || mode === "research" || mode === "planner" || mode === "reminder") addMessage("ai", prompts[mode], false);
@@ -182,8 +218,7 @@ function clearAllHistory() {
 }
 
 function openVoiceMode() {
-  inVoiceOverlay = true; isMuted = false;
-  applyPersonaVisuals(currentGender);
+  inVoiceOverlay = true; isMuted = false; applyPersonaVisuals(currentGender);
   document.getElementById("btnVoiceMute").textContent = "🔇 Mute";
   document.getElementById("voiceOverlay").classList.remove("hidden");
   document.getElementById("voiceLiveText").textContent = "Listening...";
@@ -201,6 +236,7 @@ function setState(s) {
     const el = document.getElementById(id);
     if (el) { el.classList.remove("listening", "thinking", "speaking"); if (s !== "IDLE") el.classList.add(s.toLowerCase()); }
   });
+  applyEmotionVisuals();
 }
 
 function setTyping(on) { document.getElementById("typingIndicator").classList.toggle("hidden", !on); scrollChat(); }
@@ -209,12 +245,7 @@ function toggleThemeMode(l) { document.body.classList.toggle("light-theme", l); 
 function toggleAnimPref(on) { animEnabled = on; document.body.classList.toggle("no-anim", !on); localStorage.setItem("baarish_anim", on ? "1" : "0"); }
 function updateSpeedLabel(v) { document.getElementById("speedVal").textContent = `${v}x`; }
 
-function pickGender(g) {
-  bridge?.setVoiceGender?.(g);
-  updateGenderButtons(g);
-  applyPersonaVisuals(g);
-  showToast(g === "male" ? "Male (Ash) active!" : "Female (Baarish) active!");
-}
+function pickGender(g) { bridge?.setVoiceGender?.(g); updateGenderButtons(g); applyPersonaVisuals(g); showToast(g === "male" ? "Male (Ash) active!" : "Female (Baarish) active!"); }
 function updateGenderButtons(g) { document.getElementById("btnVoiceFemale")?.classList.toggle("primary", g !== "male"); document.getElementById("btnVoiceMale")?.classList.toggle("primary", g === "male"); }
 function saveVoicePrefs() { bridge?.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value)); }
 function saveUserName() { localStorage.setItem("baarish_user", document.getElementById("etUserName").value.trim()); showToast("Profile saved"); }
@@ -229,8 +260,7 @@ function syncNativeState() {
     document.getElementById("toggleWakeWord").checked = !!st.wakeOn;
     document.getElementById("selLang").value = st.lang || "en-IN";
     document.getElementById("rangeSpeed").value = st.speed || 1.12; updateSpeedLabel(st.speed || 1.12);
-    updateGenderButtons(st.voiceGender || "female");
-    applyPersonaVisuals(st.voiceGender || "female");
+    updateGenderButtons(st.voiceGender || "female"); applyPersonaVisuals(st.voiceGender || "female");
     document.getElementById("profProvider").textContent = `${st.provider || "gemini"} (${st.model || ""})`;
     document.getElementById("profWakeDebug").textContent = st.lastHeard || "Waiting...";
   } catch (_) {}
@@ -241,21 +271,11 @@ function showToast(msg) {
   clearTimeout(window._tTimer); window._tTimer = setTimeout(() => el.classList.add("hidden"), 2200);
 }
 
-window.onPhotoSelected = (b64, mime) => {
-  pendingPhoto = { b64, mime };
-  document.getElementById("photoThumb").src = `data:${mime};base64,${b64}`;
-  document.getElementById("photoPreviewBar").classList.remove("hidden");
-};
+window.onPhotoSelected = (b64, mime) => { pendingPhoto = { b64, mime }; document.getElementById("photoThumb").src = `data:${mime};base64,${b64}`; document.getElementById("photoPreviewBar").classList.remove("hidden"); };
 window.onMouthPulse = () => { mouthPulse = 1.0; };
-window.onAiReply = (text, fromVoice) => {
-  setTyping(false); addMessage("ai", text, true, !fromVoice);
-  if (inVoiceOverlay) document.getElementById("voiceLiveText").textContent = text;
-  if (!fromVoice) setState("IDLE");
-};
-window.onVoiceRecognized = (text) => {
-  addMessage("user", text, true);
-  if (inVoiceOverlay) document.getElementById("voiceLiveText").textContent = `"${text}"`;
-};
+window.onEmotionChange = (em) => { currentEmotion = em || "CALM"; applyEmotionVisuals(); };
+window.onAiReply = (text, fromVoice) => { setTyping(false); addMessage("ai", text, true, !fromVoice); if (inVoiceOverlay) document.getElementById("voiceLiveText").textContent = text; };
+window.onVoiceRecognized = (text) => { addMessage("user", text, true); if (inVoiceOverlay) document.getElementById("voiceLiveText").textContent = `"${text}"`; };
 window.onAiStateChange = (s) => setState(s);
 window.onAudioRms = (rms) => { audioLevel = Math.min(1, Math.max(0.1, rms)); };
 window.onVoiceClosed = () => { inVoiceOverlay = false; document.getElementById("voiceOverlay").classList.add("hidden"); setState("IDLE"); };
