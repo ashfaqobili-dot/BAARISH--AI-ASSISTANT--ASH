@@ -29,12 +29,14 @@
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="geo" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="whatsapp" /></intent>
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="mailto" /></intent>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <package android:name="com.google.android.youtube" />
         <package android:name="com.google.android.gm" />
+        <package android:name="com.google.android.apps.maps" />
     </queries>
 
     <application
@@ -56,7 +58,7 @@
             <intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity>
 
-        <activity android:name=".ConnectActivity" android:exported="false" />
+        <activity android:name=".ConnectActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <service android:name=".BaarishService" android:enabled="true" android:exported="false" android:foregroundServiceType="microphone" />
 
         <service
@@ -71,5 +73,7 @@
         <receiver android:name=".BootReceiver" android:enabled="true" android:exported="true">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
+
+        <receiver android:name=".ReminderReceiver" android:enabled="true" android:exported="false" />
     </application>
 </manifest>
