@@ -1,4 +1,5 @@
 package com.baarish.assistant
+
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.app.NotificationManager
@@ -11,201 +12,185 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import org.json.JSONArray
-import org.json.JSONObject
-import kotlin.math.abs
+import java.io.File
 import kotlin.math.roundToInt
 
 object SystemTools {
-private fun prefs(c: Context) = c.getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
-private fun go(c: Context, i: Intent) = ContactTools.safeStart(c, i)
-private fun canCall(c: Context) = ContextCompat.checkSelfPermission(c, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-private fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (_: Exception) {} }
 
-fun setDisplayTimeout(c: Context, minutes: Int): String {
-val m = listOf(1, 2, 5, 10).minByOrNull { abs(it - minutes) } ?: 2
-prefs(c).edit().putInt("screen_timeout_mins", m).apply()
-if (!Settings.System.canWrite(c)) {
-go(c, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply { data = Uri.parse("package:${c.packageName}") })
-return "Saved $m min awake. Allow 'Modify system settings'!"
-}
-return try { Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, m * 60_000); "Display awake: $m min." }
-catch (e: Exception) { "Timeout error: ${e.message}" }
-}
+    fun setPhoneScreenTimeout(context: Context, minutes: Int): String {
+        if (!Settings.System.canWrite(context)) {
+            ContactTools.safeStart(context, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply { data = Uri.parse("package:${context.packageName}") })
+            return "Please allow 'Modify system settings' for Baarish so I can change phone screen timeout!"
+        }
+        val ms = (minutes.coerceIn(1, 30) * 60000)
+        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, ms)
+        return "Phone display sleep timer set to $minutes minute(s)."
+    }
 
-fun getSpeedDials(c: Context): JSONArray =
-try { JSONArray(prefs(c).getString("speed_dials", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+    fun mapsSearch(context: Context, query: String, navigate: Boolean): String {
+        val uri = if (navigate) Uri.parse("google.navigation:q=${Uri.encode(query)}") else Uri.parse("geo:0,0?q=${Uri.encode(query)}")
+        val mapsIntent = Intent(Intent.ACTION_VIEW, uri).apply { setPackage("com.google.android.apps.maps") }
+        if (context.packageManager.resolveActivity(mapsIntent, 0) != null) ContactTools.safeStart(context, mapsIntent)
+        else ContactTools.safeStart(context, Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(query)}")))
+        return if (navigate) "Starting Google Maps navigation to $query." else "Opened Google Maps for $query."
+    }
 
-fun saveSpeedDial(c: Context, label: String, number: String): String {
-val l = label.trim(); val n = number.replace(Regex("[^0-9+*#]"), "")
-if (l.isEmpty() || n.isEmpty()) return "Provide name and number."
-val arr = getSpeedDials(c); var upd = false
-for (i in 0 until arr.length()) { val o = arr.optJSONObject(i) ?: continue; if (o.optString("label").equals(l, true)) { o.put("number", n); upd = true } }
-if (!upd) arr.put(JSONObject().put("label", l).put("number", n))
-prefs(c).edit().putString("speed_dials", arr.toString()).apply()
-return "Saved speed dial '$l' ($n)."
-}
+    fun deleteFileByName(context: Context, fileName: String): String {
+        val q = fileName.trim().lowercase()
+        if (q.isEmpty()) return "Tell me the exact filename to delete."
+        val musicDir = context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+        musicDir?.listFiles()?.firstOrNull { it.name.lowercase().contains(q) }?.let { f ->
+            if (f.delete()) return "Deleted ${f.name}."
+        }
+        val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        dlDir?.listFiles()?.firstOrNull { it.name.lowercase().contains(q) }?.let { f ->
+            if (f.delete()) return "Deleted ${f.name} from Downloads."
+        }
+        val acc = BaarishAccessibilityService.instance
+        val launched = ContactTools.launchApp(context, "files")
+        if (acc == null || launched.contains("not found")) return "Opened Files. Enable Finger Control or delete '$fileName' manually due to Android file protection."
+        try { Thread.sleep(1000) } catch (_: Exception) {}
+        if (acc.tapByText("Search")) {
+            try { Thread.sleep(500) } catch (_: Exception) {}
+            acc.typeText(fileName, null, true)
+            try { Thread.sleep(900) } catch (_: Exception) {}
+        }
+        return "Searched '$fileName' in Files so you can confirm and delete it safely."
+    }
 
-fun deleteSpeedDial(c: Context, label: String): String {
-val q = label.trim().lowercase(); val arr = getSpeedDials(c); val next = JSONArray(); var rem = false
-for (i in 0 until arr.length()) { val o = arr.optJSONObject(i) ?: continue; if (o.optString("label").lowercase() == q) rem = true else next.put(o) }
-prefs(c).edit().putString("speed_dials", next.toString()).apply()
-return if (rem) "Deleted speed dial '$label'." else "Not found."
-}
+    fun adjustBrightness(context: Context, direction: String, percentStep: Int = 10): String {
+        if (!Settings.System.canWrite(context)) {
+            ContactTools.safeStart(context, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply { data = Uri.parse("package:${context.packageName}") })
+            return "Please allow 'Modify system settings' for Baarish so I can change screen brightness!"
+        }
+        return try {
+            val cr = context.contentResolver
+            Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            val curPct = ((Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f) * 100f).roundToInt()
+            val up = direction.lowercase() in listOf("up", "increase", "raise", "brighter", "high")
+            val newPct = (curPct + if (up) percentStep else -percentStep).coerceIn(3, 100)
+            Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, ((newPct / 100f) * 255f).roundToInt().coerceIn(8, 255))
+            if (up) "Increased brightness to $newPct%." else "Decreased brightness to $newPct%."
+        } catch (e: Exception) { "Could not change brightness: ${e.message}" }
+    }
 
-fun dialSpeedDial(c: Context, label: String): String {
-val arr = getSpeedDials(c)
-if (arr.length() == 0) return "No speed dials saved yet. Add them in Settings!"
-val q = label.trim().lowercase()
-var t: JSONObject? = if (q.isEmpty() && arr.length() == 1) arr.optJSONObject(0) else null
-if (t == null && q.isNotEmpty()) for (i in 0 until arr.length()) {
-val o = arr.optJSONObject(i) ?: continue
-if (o.optString("label").lowercase().contains(q) || (i + 1).toString() == q) { t = o; break }
-}
-if (t == null) {
-val s = (0 until arr.length()).mapNotNull { val o = arr.optJSONObject(it) ?: return@mapNotNull null; "${it + 1}. ${o.optString("label")}" }.joinToString(", ")
-return "Which speed dial? Saved: $s"
-}
-val n = t.optString("number"); val l = t.optString("label")
-go(c, Intent(if (canCall(c)) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:$n")))
-return "Speed dialing $l ($n)."
-}
+    fun toggleWifi(context: Context, turnOn: Boolean): String {
+        val acc = BaarishAccessibilityService.instance
+        if (acc == null) {
+            val act = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+            ContactTools.safeStart(context, Intent(act)); return "Opened Wi-Fi panel."
+        }
+        acc.pressNav("quick_settings"); try { Thread.sleep(800) } catch (_: Exception) {}
+        val scr = acc.readScreenSummary().lowercase()
+        val label = listOf("Wi-Fi", "Internet").firstOrNull { scr.contains(it.lowercase()) }
+        if (label != null && acc.tapByText(label)) {
+            try { Thread.sleep(600) } catch (_: Exception) {}
+            if (label == "Internet") { acc.tapByText("Wi-Fi"); try { Thread.sleep(400) } catch (_: Exception) {} }
+            acc.pressNav("back"); return if (turnOn) "Wi-Fi toggled on." else "Wi-Fi toggled off."
+        }
+        ContactTools.safeStart(context, Intent(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))
+        return "Opened Wi-Fi settings."
+    }
 
-fun emergencyCall(c: Context, number: String, situation: String): String {
-val d = number.replace(Regex("[^0-9]"), "")
-if (d !in listOf("100", "108", "112")) return "EMERGENCY: Ask who to call — 100 (Police), 108 (Ambulance), or 112 (National Emergency) — and the situation."
-go(c, Intent(if (canCall(c)) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.parse("tel:$d")))
-val lbl = when (d) { "100" -> "Police (100)"; "108" -> "Ambulance (108)"; else -> "Emergency (112)" }
-return "Calling $lbl.${if (situation.isNotBlank()) " Situation: $situation." else ""} Stay safe!"
-}
+    fun toggleDnd(context: Context, turnOn: Boolean): String {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!nm.isNotificationPolicyAccessGranted) { ContactTools.safeStart(context, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); return "Allow 'Do Not Disturb access' first." }
+        nm.setInterruptionFilter(if (turnOn) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
+        return if (turnOn) "Do Not Disturb on." else "Do Not Disturb off."
+    }
 
-fun openGoogleMaps(c: Context, mode: String, query: String): String {
-val q = query.trim().ifBlank { "best restaurants near me" }
-val uri = when (mode.lowercase()) {
-"navigate", "directions", "route" -> Uri.parse("google.navigation:q=${Uri.encode(q)}")
-"food", "eat", "restaurant", "restaurants" -> Uri.parse("geo:0,0?q=${Uri.encode("best $q restaurants near me")}")
-else -> Uri.parse("geo:0,0?q=${Uri.encode(q)}")
-}
-val mi = Intent(Intent.ACTION_VIEW, uri).apply { setPackage("com.google.android.apps.maps") }
-go(c, if (c.packageManager.resolveActivity(mi, 0) != null) mi else Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(q)}")))
-return "Opened Google Maps for '$q'."
-}
+    fun lockScreen(): String {
+        val acc = BaarishAccessibilityService.instance ?: return "Enable Finger Control to lock screen."
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && acc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)) "Locking screen." else "Lock requires Android 9+."
+    }
 
-fun deleteFileByName(c: Context, fileName: String): String {
-val q = fileName.trim().lowercase()
-if (q.length < 2) return "Give exact filename to delete."
-val dirs = listOfNotNull(c.filesDir, c.getExternalFilesDir(null), Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS))
-for (d in dirs) {
-val m = d.listFiles()?.firstOrNull { it.isFile && it.name.lowercase().contains(q) } ?: continue
-if (m.delete()) return "Deleted '${m.name}'."
-go(c, Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" })
-return "Android 16 protected '${m.name}'. Opened Files."
-}
-runCatching {
-val cr = c.contentResolver; val u = MediaStore.Files.getContentUri("external")
-cr.query(u, arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME), "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?", arrayOf("%$q%"), null)?.use { cur ->
-if (cur.moveToFirst() && cr.delete(Uri.withAppendedPath(u, cur.getLong(0).toString()), null, null) > 0) return "Deleted '${cur.getString(1)}'."
-}
-}
-go(c, Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" })
-return "Opened Files app to delete '$fileName'."
-}
+    fun readNotifications(): String {
+        val acc = BaarishAccessibilityService.instance ?: return "Enable Finger Control to read notifications."
+        acc.pressNav("notifications"); try { Thread.sleep(850) } catch (_: Exception) {}
+        val scr = acc.readScreenSummary(); acc.pressNav("back"); return "NOTIFICATIONS:\n$scr"
+    }
 
-fun adjustBrightness(c: Context, dir: String, step: Int = 10): String {
-if (!Settings.System.canWrite(c)) { go(c, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply { data = Uri.parse("package:${c.packageName}") }); return "Allow 'Modify system settings'!" }
-return try {
-val cr = c.contentResolver; Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-val pct = ((Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f) * 100f).roundToInt()
-val up = dir.lowercase() in listOf("up", "increase", "raise", "brighter", "high")
-val np = (pct + if (up) step else -step).coerceIn(3, 100)
-Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, ((np / 100f) * 255f).roundToInt().coerceIn(8, 255))
-"Brightness: $np%."
-} catch (e: Exception) { "Brightness error: ${e.message}" }
-}
+    fun adjustVolume(context: Context, direction: String, steps: Int = 5, streamType: String = "media"): String {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val stream = when (streamType.lowercase()) { "ring", "ringer" -> AudioManager.STREAM_RING; "alarm" -> AudioManager.STREAM_ALARM; "call" -> AudioManager.STREAM_VOICE_CALL; else -> AudioManager.STREAM_MUSIC }
+        val up = direction.lowercase() in listOf("up", "increase", "raise", "high", "loud")
+        val cur = am.getStreamVolume(stream); val max = am.getStreamMaxVolume(stream)
+        val target = (cur + if (up) steps else -steps).coerceIn(0, max)
+        return try { am.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI); if (up) "Volume: $target/$max." else "Volume: $target/$max." }
+        catch (_: SecurityException) { "Allow Do Not Disturb access for ringer volume." }
+    }
 
-fun toggleWifi(c: Context, turnOn: Boolean): String {
-val acc = BaarishAccessibilityService.instance
-if (acc != null) {
-acc.pressNav("quick_settings"); sleep(750)
-val lbl = listOf("Wi-Fi", "Internet").firstOrNull { acc.readScreenSummary().contains(it, true) }
-if (lbl != null && acc.tapByText(lbl)) { sleep(400); if (lbl == "Internet") acc.tapByText("Wi-Fi"); acc.pressNav("back"); return if (turnOn) "Wi-Fi on." else "Wi-Fi off." }
-}
-go(c, Intent(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))
-return "Opened Wi-Fi settings."
-}
+    fun setRingerMode(context: Context, mode: String): String {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val m = mode.lowercase().trim()
+        if ((m.contains("silent") || m.contains("mute")) && !nm.isNotificationPolicyAccessGranted) { ContactTools.safeStart(context, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); return "Allow DND access for Silent mode." }
+        return try {
+            when { m.contains("vibrate") -> { am.ringerMode = AudioManager.RINGER_MODE_VIBRATE; "Vibrate mode." }; m.contains("silent") || m.contains("mute") -> { am.ringerMode = AudioManager.RINGER_MODE_SILENT; "Silent mode." }; else -> { am.ringerMode = AudioManager.RINGER_MODE_NORMAL; "Sound mode." } }
+        } catch (_: SecurityException) { ContactTools.safeStart(context, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); "Allow DND access." }
+    }
 
-fun toggleDnd(c: Context, turnOn: Boolean): String {
-val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-if (!nm.isNotificationPolicyAccessGranted) { go(c, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); return "Allow DND access first." }
-nm.setInterruptionFilter(if (turnOn) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
-return if (turnOn) "DND on." else "DND off."
-}
+    @Suppress("DEPRECATION") private fun legacyEnableBt(a: BluetoothAdapter): Boolean = a.enable()
+    private fun hasBtPerm(c: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || ContextCompat.checkSelfPermission(c, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
-fun lockScreen(): String {
-val acc = BaarishAccessibilityService.instance ?: return "Enable Finger Control."
-return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && acc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)) "Locking screen." else "Failed."
-}
+    fun bluetoothControl(context: Context, action: String, deviceName: String): String {
+        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: return "Bluetooth unavailable."
+        if (!hasBtPerm(context)) return "Bluetooth permission missing."
+        val act = action.lowercase().trim(); val acc = BaarishAccessibilityService.instance
+        if (act == "off" || act == "disable") {
+            if (!adapter.isEnabled) return "Bluetooth already off."
+            if (acc != null) { acc.pressNav("quick_settings"); try { Thread.sleep(750) } catch (_: Exception) {}; if (acc.tapByText("Bluetooth")) { try { Thread.sleep(350) } catch (_: Exception) {}; acc.pressNav("back"); return "Bluetooth off." } }
+            ContactTools.safeStart(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opened Bluetooth settings."
+        }
+        if (!adapter.isEnabled) {
+            var ok = false; try { ok = legacyEnableBt(adapter) } catch (_: Exception) {}
+            if (!ok && acc != null) { acc.pressNav("quick_settings"); try { Thread.sleep(800) } catch (_: Exception) {}; if (acc.tapByText("Bluetooth")) { try { Thread.sleep(1000) } catch (_: Exception) {}; acc.pressNav("back") } }
+            else if (!ok) { ContactTools.safeStart(context, Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)); return "Tap Allow to turn on Bluetooth." }
+            else try { Thread.sleep(1000) } catch (_: Exception) {}
+        }
+        val paired = try { adapter.bondedDevices?.mapNotNull { it.name } ?: emptyList() } catch (_: Exception) { emptyList() }
+        if (deviceName.isBlank()) return if (paired.isEmpty()) "Bluetooth is on, no paired devices found." else "Bluetooth is on. Paired devices: ${paired.take(6).joinToString(", ")}. Ask which device to connect."
+        val q = deviceName.trim().lowercase(); val target = paired.firstOrNull { it.lowercase() == q } ?: paired.firstOrNull { it.lowercase().contains(q) } ?: deviceName.trim()
+        if (acc == null) { ContactTools.safeStart(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Enable Finger Control to tap $target!" }
+        ContactTools.safeStart(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); try { Thread.sleep(1200) } catch (_: Exception) {}
+        if (acc.tapByText(target)) return "Connecting to $target."
+        if (acc.tapByText("See all")) { try { Thread.sleep(900) } catch (_: Exception) {}; if (acc.tapByText(target)) return "Connecting to $target." }
+        acc.scrollScreen("down"); try { Thread.sleep(700) } catch (_: Exception) {}
+        return if (acc.tapByText(target)) "Connecting to $target." else "Opened Bluetooth settings—could not see '$target'."
+    }
 
-fun readNotifications(): String {
-val acc = BaarishAccessibilityService.instance ?: return "Enable Finger Control."
-acc.pressNav("notifications"); sleep(750); val s = acc.readScreenSummary(); acc.pressNav("back"); return "NOTIFICATIONS:\n$s"
-}
+    fun toggleAirplaneMode(context: Context, turnOn: Boolean): String {
+        val isOn = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
+        if (isOn == turnOn) return "Airplane mode already ${if (turnOn) "on" else "off"}."
+        val acc = BaarishAccessibilityService.instance ?: run { ContactTools.safeStart(context, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); return "Opened Airplane Mode settings." }
+        acc.pressNav("quick_settings"); try { Thread.sleep(800) } catch (_: Exception) {}
+        val qs = acc.readScreenSummary().lowercase()
+        val lbl = listOf("Airplane mode", "Aeroplane mode", "Flight mode").firstOrNull { qs.contains(it.lowercase()) }
+        if (lbl != null && acc.tapByText(lbl)) { try { Thread.sleep(450) } catch (_: Exception) {}; acc.pressNav("back"); return if (turnOn) "Airplane mode on." else "Airplane mode off." }
+        ContactTools.safeStart(context, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); try { Thread.sleep(1000) } catch (_: Exception) {}
+        val row = acc.readScreenSummary().lines().firstOrNull { (it.contains("airplane", true) || it.contains("aeroplane", true) || it.contains("flight", true)) && (it.contains("[ON]") || it.contains("[OFF]")) }
+        val id = row?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
+        if (id != null && acc.tapById(id)) return if (turnOn) "Airplane mode on." else "Airplane mode off."
+        return "Opened Airplane Mode settings."
+    }
 
-fun adjustVolume(c: Context, dir: String, steps: Int = 5, streamType: String = "media"): String {
-val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-val s = when (streamType.lowercase()) { "ring", "ringer" -> AudioManager.STREAM_RING; "alarm" -> AudioManager.STREAM_ALARM; "call" -> AudioManager.STREAM_VOICE_CALL; else -> AudioManager.STREAM_MUSIC }
-val up = dir.lowercase() in listOf("up", "increase", "raise", "high", "loud")
-val max = am.getStreamMaxVolume(s); val t = (am.getStreamVolume(s) + if (up) steps else -steps).coerceIn(0, max)
-return try { am.setStreamVolume(s, t, AudioManager.FLAG_SHOW_UI); "Volume: $t/$max." } catch (_: SecurityException) { "Allow DND access." }
-}
-
-fun setRingerMode(c: Context, mode: String): String {
-val am = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager; val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager; val m = mode.lowercase()
-if ((m.contains("silent") || m.contains("mute")) && !nm.isNotificationPolicyAccessGranted) { go(c, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); return "Allow DND access." }
-return try { when { m.contains("vibrate") -> { am.ringerMode = AudioManager.RINGER_MODE_VIBRATE; "Vibrate mode." }; m.contains("silent") || m.contains("mute") -> { am.ringerMode = AudioManager.RINGER_MODE_SILENT; "Silent mode." }; else -> { am.ringerMode = AudioManager.RINGER_MODE_NORMAL; "Sound mode." } } }
-catch (_: SecurityException) { "Allow DND access." }
-}
-
-@Suppress("DEPRECATION") private fun legacyBt(a: BluetoothAdapter): Boolean = a.enable()
-
-fun bluetoothControl(c: Context, action: String, deviceName: String): String {
-val ad = (c.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: return "No Bluetooth."
-if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ContextCompat.checkSelfPermission(c, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return "Bluetooth permission missing."
-val acc = BaarishAccessibilityService.instance; val act = action.lowercase()
-if (act == "off" || act == "disable") {
-if (!ad.isEnabled) return "Bluetooth already off."
-if (acc != null) { acc.pressNav("quick_settings"); sleep(650); if (acc.tapByText("Bluetooth")) { acc.pressNav("back"); return "Bluetooth off." } }
-go(c, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opened Bluetooth settings."
-}
-if (!ad.isEnabled && !runCatching { legacyBt(ad) }.getOrDefault(false)) {
-if (acc != null) { acc.pressNav("quick_settings"); sleep(650); if (acc.tapByText("Bluetooth")) { sleep(700); acc.pressNav("back") } }
-else { go(c, Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)); return "Tap Allow for Bluetooth." }
-}
-val paired = runCatching { ad.bondedDevices?.mapNotNull { it.name } ?: emptyList() }.getOrDefault(emptyList())
-if (deviceName.isBlank()) return if (paired.isEmpty()) "Bluetooth on." else "Paired: ${paired.take(6).joinToString(", ")}."
-if (acc == null) { go(c, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Enable Finger Control." }
-go(c, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); sleep(1000)
-if (acc.tapByText(deviceName)) return "Connecting to $deviceName."
-acc.scrollScreen("down"); sleep(600)
-return if (acc.tapByText(deviceName)) "Connecting to $deviceName." else "Opened Bluetooth settings."
-}
-
-fun toggleAirplaneMode(c: Context, turnOn: Boolean): String {
-if ((Settings.Global.getInt(c.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0) == turnOn) return "Airplane mode already ${if (turnOn) "on" else "off"}."
-val acc = BaarishAccessibilityService.instance ?: run { go(c, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); return "Opened Airplane Mode." }
-acc.pressNav("quick_settings"); sleep(700)
-val lbl = listOf("Airplane mode", "Aeroplane mode", "Flight mode").firstOrNull { acc.readScreenSummary().contains(it, true) }
-if (lbl != null && acc.tapByText(lbl)) { acc.pressNav("back"); return if (turnOn) "Airplane on." else "Airplane off." }
-go(c, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); return "Opened Airplane Mode."
-}
-
-fun toggleHotspot(c: Context, turnOn: Boolean): String {
-val acc = BaarishAccessibilityService.instance ?: run { go(c, Intent("android.settings.TETHER_SETTINGS")); return "Opened Hotspot settings." }
-acc.pressNav("quick_settings"); sleep(700)
-if (acc.readScreenSummary().contains("hotspot", true) && acc.tapByText("Hotspot")) { acc.pressNav("back"); return if (turnOn) "Hotspot on." else "Hotspot off." }
-go(c, Intent("android.settings.TETHER_SETTINGS")); return "Opened Hotspot settings."
-}
+    fun toggleHotspot(context: Context, turnOn: Boolean): String {
+        val acc = BaarishAccessibilityService.instance ?: run { ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS")); return "Opened Hotspot settings." }
+        acc.pressNav("quick_settings"); try { Thread.sleep(800) } catch (_: Exception) {}
+        if (acc.readScreenSummary().lowercase().contains("hotspot") && acc.tapByText("Hotspot")) { try { Thread.sleep(400) } catch (_: Exception) {}; acc.pressNav("back"); return if (turnOn) "Hotspot on." else "Hotspot off." }
+        ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS")); try { Thread.sleep(1000) } catch (_: Exception) {}
+        val scr = acc.readScreenSummary().lowercase()
+        if (scr.contains("wi-fi hotspot")) acc.tapByText("Wi-Fi hotspot") else if (scr.contains("personal hotspot")) acc.tapByText("Personal hotspot") else if (scr.contains("portable hotspot")) acc.tapByText("Portable hotspot")
+        try { Thread.sleep(700) } catch (_: Exception) {}
+        val sw = acc.readScreenSummary().lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
+        val id = sw?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
+        if (id != null) {
+            val isOn = sw.contains("[ON]")
+            if ((turnOn && !isOn) || (!turnOn && isOn)) { acc.tapById(id); return if (turnOn) "Hotspot on." else "Hotspot off." }
+            return if (turnOn) "Hotspot already on." else "Hotspot already off."
+        }
+        return "Opened Hotspot settings."
+    }
 }
