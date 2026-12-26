@@ -137,7 +137,7 @@ object ContactTools {
         if (name == "make_call" && rawDigits.length >= 3 && rawInput.none { it.isLetter() }) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
             val spk = args.optBoolean("speakerphone", false)
-            safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$rawDigits"))); if (spk) enableSpeakerAfterDial(context)
+            safeStart(context, Intent(Intent.ACTION_CALL, Uri.parse("tel:$rawDigits"))); if (spk) enableSpeakerAfterDial(context)
             return "Calling $rawDigits now."
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "Contacts permission not granted. Open Settings -> Lock-Screen, Battery & SMS."
@@ -149,7 +149,7 @@ object ContactTools {
             "make_call" -> {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
                 val spk = args.optBoolean("speakerphone", false)
-                safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num"))); if (spk) enableSpeakerAfterDial(context)
+                safeStart(context, Intent(Intent.ACTION_CALL, Uri.parse("tel:$num"))); if (spk) enableSpeakerAfterDial(context)
                 if (spk) "Calling $mName on speakerphone." else "Calling $mName now."
             }
             "send_sms" -> {
