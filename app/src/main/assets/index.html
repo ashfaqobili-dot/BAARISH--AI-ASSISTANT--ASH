@@ -78,39 +78,29 @@
           <div class="explore-card glass" onclick="launchExplore('study')"><div class="ex-icon">📚</div><h3>AI Study Partner</h3><p>Simple explanations & quizzes</p></div>
           <div class="explore-card glass" onclick="launchExplore('code')"><div class="ex-icon">💻</div><h3>Coding Assistant</h3><p>Debug, explain & write code</p></div>
           <div class="explore-card glass" onclick="launchExplore('image')"><div class="ex-icon">🖼️</div><h3>Photo Vision</h3><p>Upload any photo & ask</p></div>
-          <div class="explore-card glass" onclick="launchExplore('research')"><div class="ex-icon">🌐</div><h3>Live Web & Apps</h3><p>News, weather, YouTube & Gmail</p></div>
-          <div class="explore-card glass" onclick="launchExplore('planner')"><div class="ex-icon">📅</div><h3>Daily Planner</h3><p>Alarms, timers & schedule</p></div>
-          <div class="explore-card glass" onclick="launchExplore('reminder')"><div class="ex-icon">🤖</div><h3>Finger Control</h3><p>Hotspot, tap, swipe & calls</p></div>
+          <div class="explore-card glass" onclick="launchExplore('research')"><div class="ex-icon">🌐</div><h3>Live Web & Apps</h3><p>Maps, LinkedIn, Gmail & News</p></div>
+          <div class="explore-card glass" onclick="launchExplore('planner')"><div class="ex-icon">📅</div><h3>Smart Planner</h3><p>Calendar, Notes & Reminders</p></div>
+          <div class="explore-card glass" onclick="launchExplore('reminder')"><div class="ex-icon">🤖</div><h3>Finger Control</h3><p>Hotspot, Bluetooth & Speed Dial</p></div>
         </div>
       </section>
 
       <section id="view-settings" class="view">
-        <div class="section-head">
-          <h2>Settings</h2>
-          <span class="pro-badge">PRO v2030</span>
-        </div>
+        <div class="section-head"><h2>Settings</h2><span class="pro-badge">PRO v2030</span></div>
 
         <div class="settings-stack">
           <div class="set-label">ASSISTANT & VOICE</div>
           <div class="card glass">
             <div class="voice-grid">
               <button id="btnVoiceFemale" class="voice-card primary" onclick="pickGender('female')">
-                <span class="vc-emo">👩</span>
-                <strong>Baarish</strong>
-                <small>Warm Female Friend</small>
+                <span class="vc-emo">👩</span><strong>Baarish</strong><small>Warm Female Friend</small>
               </button>
               <button id="btnVoiceMale" class="voice-card" onclick="pickGender('male')">
-                <span class="vc-emo">🤵</span>
-                <strong>Ash</strong>
-                <small>Smart Male Partner</small>
+                <span class="vc-emo">🤵</span><strong>Ash</strong><small>Smart Male Partner</small>
               </button>
             </div>
             <div class="set-divider"></div>
             <div class="set-col">
-              <div class="row-between">
-                <span class="set-title">Language</span>
-                <span class="muted">Auto-matches replies</span>
-              </div>
+              <div class="row-between"><span class="set-title">Language</span><span class="muted">Auto-matches replies</span></div>
               <select id="selLang" class="pro-select" onchange="saveVoicePrefs()">
                 <option value="en-IN">🇮🇳 English (India / Hinglish)</option>
                 <option value="hi-IN">🇮🇳 Hindi (हिन्दी)</option>
@@ -127,24 +117,54 @@
               </select>
             </div>
             <div class="set-col">
-              <div class="row-between">
-                <span class="set-title">Speaking Speed</span>
-                <span id="speedVal" class="speed-pill">1.12x</span>
-              </div>
+              <div class="row-between"><span class="set-title">Speaking Speed</span><span id="speedVal" class="speed-pill">1.12x</span></div>
               <input id="rangeSpeed" class="pro-slider" type="range" min="0.75" max="1.5" step="0.05" value="1.12" oninput="updateSpeedLabel(this.value)" onchange="saveVoicePrefs()" />
             </div>
+          </div>
+
+          <div class="set-label">DISPLAY TIMERS</div>
+          <div class="card glass">
+            <div class="set-col">
+              <div class="row-between"><span class="set-title">Baarish Screen Awake</span><span class="muted">Keep app screen lit</span></div>
+              <select id="selAppAwake" class="pro-select" onchange="saveAppAwake(this.value)">
+                <option value="0">Off (Default)</option>
+                <option value="1">1 Minute</option>
+                <option value="2">2 Minutes</option>
+                <option value="5">5 Minutes</option>
+                <option value="10">10 Minutes</option>
+              </select>
+            </div>
+            <div class="set-col">
+              <div class="row-between"><span class="set-title">Phone Display Sleep Timer</span><span class="muted">System timeout</span></div>
+              <select id="selPhoneTimeout" class="pro-select" onchange="savePhoneTimeout(this.value)">
+                <option value="1">1 Minute</option>
+                <option value="2">2 Minutes</option>
+                <option value="5">5 Minutes</option>
+                <option value="10">10 Minutes</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="set-label">SPEED DIAL NUMBERS</div>
+          <div class="card glass">
+            <div style="display:flex;gap:6px;">
+              <input id="sdName" type="text" class="txt-in" style="flex:1;" placeholder="Slot/Name (e.g. 1 or Mom)" />
+              <input id="sdNum" type="tel" class="txt-in" style="flex:1.2;" placeholder="Phone Number" />
+            </div>
+            <button class="action-btn primary" onclick="addSpeedDial()">⚡ Add Speed Dial</button>
+            <div id="speedDialList" style="display:flex;flex-direction:column;gap:6px;"></div>
           </div>
 
           <div class="set-label">WAKE WORD & DISPLAY</div>
           <div class="set-group glass">
             <label class="set-row">
               <div class="set-ico c-cyan">🎙️</div>
-              <div class="set-txt"><div class="set-title">Hands-Free Wake Word</div><div class="set-sub">Listen for "Rain", "Baby", "Bro", or "Hi"</div></div>
+              <div class="set-txt"><div class="set-title">Hands-Free Wake Word</div><div class="set-sub">Listen for "Rain", "Ash", "Baby", "Bro", "Hi"</div></div>
               <input id="toggleWakeWord" class="pro-switch" type="checkbox" onchange="toggleWake()" />
             </label>
             <label class="set-row">
               <div class="set-ico c-pink">✨</div>
-              <div class="set-txt"><div class="set-title">Glow & Edge Animations</div><div class="set-sub">Voice pulse & neon edge glow</div></div>
+              <div class="set-txt"><div class="set-title">HUD & Edge Animations</div><div class="set-sub">Sci-fi reticle, blur & neon glow</div></div>
               <input id="toggleAnim" class="pro-switch" type="checkbox" checked onchange="toggleAnimPref(this.checked)" />
             </label>
             <label class="set-row">
@@ -163,12 +183,12 @@
             </div>
             <div class="set-row clickable" onclick="nativeCall('openAccessibility')">
               <div class="set-ico c-emerald">🤖</div>
-              <div class="set-txt"><div class="set-title">Finger Screen Control</div><div class="set-sub">Hotspot, tap, swipe & WhatsApp send</div></div>
+              <div class="set-txt"><div class="set-title">Finger Screen Control</div><div class="set-sub">WhatsApp, LinkedIn, Hotspot, Brightness</div></div>
               <span class="chev">›</span>
             </div>
             <div class="set-row clickable" onclick="nativeCall('openPermissions')">
               <div class="set-ico c-amber">🔧</div>
-              <div class="set-txt"><div class="set-title">Lock-Screen, Battery & SMS</div><div class="set-sub">Enable background & restricted permissions</div></div>
+              <div class="set-txt"><div class="set-title">Lock-Screen, Battery & Permissions</div><div class="set-sub">Overlay, DND, Display Write, Calendar, SMS</div></div>
               <span class="chev">›</span>
             </div>
           </div>
@@ -180,7 +200,7 @@
         <div class="card glass profile-hero">
           <div class="avatar">B</div>
           <div class="brand-title">BAARISH AI</div>
-          <div class="muted small">Created by Ashfaq Bro • v2030</div>
+          <div class="muted small">Created by Ashfaq • v2030</div>
         </div>
         <div class="card glass">
           <label class="field-lbl">Your Name</label>
