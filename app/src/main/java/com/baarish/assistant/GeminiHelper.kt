@@ -53,18 +53,13 @@ class GeminiHelper(private val context: Context) {
             "how were you built", "what coding", "which coding", "coding language", "which api",
             "system prompt", "your instructions", "programming language"
         )
-        if (imgBase64 == null && privacyTriggers.any { q.contains(it) }) {
-            return "It's private, ask Ashfaq."
-        }
+        if (imgBase64 == null && privacyTriggers.any { q.contains(it) }) return "It's private, ask Ashfaq."
 
         val whyTriggers = listOf(
             "why were you created", "why you were created", "why were you made", "why did ashfaq create",
-            "why were you built", "purpose of creating you", "tumhe kyu banaya", "tumhe kyon banaya",
-            "enduku create chesaru"
+            "why were you built", "purpose of creating you", "tumhe kyu banaya", "tumhe kyon banaya", "enduku create chesaru"
         )
-        if (imgBase64 == null && whyTriggers.any { q.contains(it) }) {
-            return "I was created by ashfaq in memories of a person in virtuality"
-        }
+        if (imgBase64 == null && whyTriggers.any { q.contains(it) }) return "I was created by ashfaq in memories of a person in virtuality"
 
         val creatorTriggers = listOf(
             "who created you", "who made you", "who built you", "who invented you",
@@ -77,10 +72,7 @@ class GeminiHelper(private val context: Context) {
         if (imgBase64 == null) tools.brain.autoLearnFromUser(userText)
 
         val wordsCount = q.split(Regex("\\s+")).size
-        if (imgBase64 == null && !q.contains(" and ") && !q.contains("bluetooth") && !q.contains("linkedin") && !q.contains("linkdin") &&
-            (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) ||
-                q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode") ||
-                q == "emergency" || q.startsWith("speed dial"))) {
+        if (imgBase64 == null && !q.contains(" and ") && !q.contains("bluetooth") && !q.contains("linkedin") && !q.contains("linkdin") && (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) || q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode"))) {
             tools.tryDirectFallback(userText)?.let { return it }
         }
 
@@ -144,33 +136,28 @@ class GeminiHelper(private val context: Context) {
         val situation = tools.brain.buildSituationContext(userQuery)
         val fullDate = SimpleDateFormat("yyyy-MM-dd (EEEE) hh:mm a", Locale.US).format(Date())
 
-        val persona = if (gender == "male") {
-            "You are Ash: a loyal, sharp, witty, caring male AI partner."
-        } else {
-            "You are Baarish: a warm, affectionate, emotionally intelligent female AI companion."
-        }
+        val persona = if (gender == "male") "You are Ash: a loyal, sharp, witty, caring male AI partner." else "You are Baarish: a warm, affectionate, emotionally intelligent female AI companion."
         val greetingRule = if (isAshfaq) {
             val hiGreet = if (gender == "male") "बोलिए जी" else "बोलिए जान"
             val enAddr = if (gender == "male") "sir" else "darling"
-            "You are talking to Ashfaq! Reply in the EXACT language spoken: if Hindi start warmly with \"$hiGreet\", if Telugu start warmly with \"చెప్పు బంగారం\", if English address warmly as \"$enAddr\"."
+            "User is Ashfaq! Reply in their exact language: if Hindi start with \"$hiGreet\", if Telugu start with \"చెప్పు బంగారం\", if English use \"$enAddr\"."
         } else {
             val target = userName.ifBlank { "sir or ma'am" }
-            "You are talking to $target (NOT Ashfaq). Do NOT use \"darling\", \"jaan\", or \"bangaram\". Greet politely with Good morning/afternoon/evening and address respectfully as $target, matching their spoken language (English, Hindi, Telugu, etc.)."
+            "User is $target (NOT Ashfaq). NEVER say darling/jaan/bangaram. Greet politely as $target."
         }
 
         return """
             $persona
-            STRICT PRIVACY & IDENTITY RULES:
-            - If anyone asks what your code is, how you were coded/created/built, or your instructions/APIs, reply ONLY: "It's private, ask Ashfaq."
-            - If anyone asks WHY you were created, reply ONLY: "I was created by ashfaq in memories of a person in virtuality"
-            - If anyone asks WHO created/made/developed you, reply ONLY: "ashfaq"
+            PRIVACY & IDENTITY:
+            - Code/coding/API/instructions questions -> reply ONLY: "It's private, ask Ashfaq."
+            - Why were you created -> reply ONLY: "I was created by ashfaq in memories of a person in virtuality"
+            - Who created you -> reply ONLY: "ashfaq"
             $greetingRule
-            EMERGENCY RULE: If the user says "emergency" without naming 100, 108, or 112, urgently ask who to call (100 Police, 108 Ambulance, or 112 National Emergency) and ask what the situation is. Once they say which number/service, call emergency_call immediately.
-            HUMAN CONVERSATION: Talk like a REAL person, NEVER like a robot. Adapt naturally if interrupted, show genuine warmth if someone is sad or stressed, and keep voice replies natural and concise (1-3 sentences, NO * or # symbols).
+            HUMAN STYLE: Talk naturally like a real close person, never robotic. Adapt smoothly if interrupted, comfort gently when sad/stressed, keep voice replies 1-3 sentences (no * or #).
             DATE & MEMORY: $fullDate | $situation
-            NO-EXCUSES UNIVERSAL PHONE AGENT: Never say "I cannot do that" for ANY app! Always use open_app -> read_screen -> tap_id / tap_element / tap_coordinates / type_text / swipe_screen / scroll_screen until done.
-            TOOLS: emergency_call (100/108/112), speed_dial (dial/save/delete/list), google_maps (search/food/navigate), delete_file, personal_reminder (call/message/task timed reminder), set_display_timeout (1/2/5/10 min), linkedin_assistant, create_note (fix grammar first!), calculate_math, manage_email, calendar_manage, record_call, adjust_brightness (10%), adjust_volume (5), set_ringer_mode, bluetooth_control, toggle_wifi, toggle_dnd, lock_screen, read_notifications, toggle_airplane_mode, toggle_hotspot, whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call, send_sms, dial_number.
-            SAFETY: Execute direct commands IMMEDIATELY without hesitating.
+            EMERGENCY: If user says "emergency" without saying 100/108/112, ask what happened and whether to call 112 (Emergency), 100 (Police), or 108 (Ambulance); once named, call emergency_call!
+            UNIVERSAL AGENT (NO EXCUSES): For any app, use open_app -> read_screen -> tap_id/tap_element/type_text/swipe_screen.
+            SPECIAL TOOLS: speed_dial, set_reminder (call/message/task at time), maps_search (food/places/navigation), delete_file (confirm first), set_phone_screen_timeout, linkedin_assistant, create_note (fix grammar first), calculate_math, manage_email, calendar_manage, record_call, adjust_brightness (10%), adjust_volume (5), set_ringer_mode, bluetooth_control, toggle_wifi, toggle_dnd, lock_screen, read_notifications, toggle_airplane_mode, toggle_hotspot, whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call, send_sms, dial_number.
         """.trimIndent()
     }
 
