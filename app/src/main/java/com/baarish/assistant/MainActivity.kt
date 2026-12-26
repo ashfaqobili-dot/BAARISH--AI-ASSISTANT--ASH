@@ -328,5 +328,72 @@ class MainActivity : AppCompatActivity() {
             inConversation = false; destroyRecognizer(); voiceEngine.stop(); applyAppAwakeTimer()
             if (prefs.getBoolean("service_enabled", false)) ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, BaarishService::class.java).apply { action = BaarishService.ACTION_RESUME })
         }
+    @JavascriptInterface fun speakText(text: String) = mainHandler.post {
+            voiceEngine.speak(text.replace("*", "").replace("#", ""), allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") }
+        }
+        @JavascriptInterface fun copyText(text: String) = mainHandler.post {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Baarish", text))
+        }
+        @JavascriptInterface fun clearNativeHistory() { geminiHelper.clearHistory() }
+        @JavascriptInterface fun setVoiceMuted(muted: Boolean) = mainHandler.post {
+            isMuted = muted
+            if (muted) { destroyRecognizer(); voiceEngine.stop() }
+            else if (inConversation) startListeningForUser()
+        }
+        @JavascriptInterface fun toggleWakeService() = mainHandler.post { toggleBackgroundService() }
+        @JavascriptInterface fun setVoiceGender(gender: String) {
+            prefs.edit().putString("voice_gender", if (gender == "male") "male" else "female").apply()
+        }
+        @JavascriptInterface fun saveVoiceSettings(lang: String, speed: Float) {
+            prefs.edit().putString("speech_lang", lang).putFloat("speech_speed", speed).apply()
+        }
+        @JavascriptInterface fun setUserName(name: String) {
+            prefs.edit().putString("user_name", name.trim()).apply()
+        }
+        @JavascriptInterface fun setAppAwakeMinutes(mins: Int) = mainHandler.post {
+            prefs.edit().putInt("app_awake_mins", mins).apply()
+            applyAppAwakeTimer()
+        }
+        @JavascriptInterface fun setPhoneTimeoutMinutes(mins: Int) = mainHandler.post {
+            val msg = SystemTools.setPhoneScreenTimeout(this@MainActivity, mins)
+            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+        }
+        @JavascriptInterface fun getSpeedDials(): String = prefs.getString("speed_dials", "[]") ?: "[]"
+        @JavascriptInterface fun addSpeedDial(name: String, number: String) {
+            val arr = try { org.json.JSONArray(getSpeedDials()) } catch (_: Exception) { org.json.JSONArray() }
+            val out = org.json.JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (!o.optString("name").equals(name.trim(), true)) out.put(o)
+            }
+            out.put(JSONObject().put("name", name.trim()).put("number", number.trim()))
+            prefs.edit().putString("speed_dials", out.toString()).apply()
+        }
+        @JavascriptInterface fun deleteSpeedDial(name: String) {
+            val arr = try { org.json.JSONArray(getSpeedDials()) } catch (_: Exception) { org.json.JSONArray() }
+            val out = org.json.JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (!o.optString("name").equals(name.trim(), true)) out.put(o)
+            }
+            prefs.edit().putString("speed_dials", out.toString()).apply()
+        }
+        @JavascriptInterface fun getNativeState(): String = JSONObject()
+            .put("wakeOn", BaarishService.isRunning)
+            .put("lang", prefs.getString("speech_lang", "en-IN") ?: "en-IN")
+            .put("speed", prefs.getFloat("speech_speed", 1.12f).toDouble())
+            .put("appAwakeMins", prefs.getInt("app_awake_mins", 0))
+            .put("phoneTimeoutMins", 2)
+            .put("userName", prefs.getString("user_name", "") ?: "")
+            .put("gender", prefs.getString("voice_gender", "female") ?: "female")
+            .toString()
+        @JavascriptInterface fun openAccessibility() = mainHandler.post { openAccessibilitySetup() }
+        @JavascriptInterface fun openAccessibilitySetup() = mainHandler.post { this@MainActivity.openAccessibilitySetup() }
+        @JavascriptInterface fun runPermissions() = mainHandler.post { runPermissionWizard() }
+        @JavascriptInterface fun runPermissionWizard() = mainHandler.post { this@MainActivity.runPermissionWizard() }
+        @JavascriptInterface fun openConnect() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
+        @JavascriptInterface fun openSettings() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
     }
 }
+
