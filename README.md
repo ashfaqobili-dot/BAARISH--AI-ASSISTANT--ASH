@@ -39,4 +39,4 @@
 ---
 
 ## 📲 Installation
-Download **`Baarish-AI.apk`** from **Releases**, install it, grant permissions under **Settings → Lock-Screen, Battery & Permissions**, enable **Baarish Screen Control** in Accessibility, and save **`Ashfaq`** in **Profile**!
+Download **`Baarish-AI.apk`** from **Releases**, install it, grant permissions under **Settings → Lock-Screen, Battery & Permissions**, enable **Baarish Screen Control** in Accessibility, and save **`Ashfaqop**
