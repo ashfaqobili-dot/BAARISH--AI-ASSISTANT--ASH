@@ -72,7 +72,7 @@ class GeminiHelper(private val context: Context) {
         if (imgBase64 == null) tools.brain.autoLearnFromUser(userText)
 
         val wordsCount = q.split(Regex("\\s+")).size
-        if (imgBase64 == null && !q.contains(" and ") && !q.contains("bluetooth") && !q.contains("linkedin") && !q.contains("linkdin") && (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) || q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode"))) {
+        if (imgBase64 == null && !q.contains(" and ") && !q.contains("bluetooth") && !q.contains("wifi") && !q.contains("wi-fi") && !q.contains("linkedin") && !q.contains("linkdin") && (((q.startsWith("open ") || q.startsWith("launch ")) && wordsCount <= 3) || q.contains("hotspot") || q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode"))) {
             tools.tryDirectFallback(userText)?.let { return it }
         }
 
@@ -156,8 +156,9 @@ class GeminiHelper(private val context: Context) {
             HUMAN STYLE: Talk naturally like a real close person, never robotic. Adapt smoothly if interrupted, comfort gently when sad/stressed, keep voice replies 1-3 sentences (no * or #).
             DATE & MEMORY: $fullDate | $situation
             EMERGENCY: If user says "emergency" without saying 100/108/112, ask what happened and whether to call 112 (Emergency), 100 (Police), or 108 (Ambulance); once named, call emergency_call!
+            WIFI FLOW: For Wi-Fi (on/off/connect), call your declared Wi-Fi tool first (never make excuses). If user only asks to turn Wi-Fi ON, tell them the visible networks from the tool/screen and ask which Wi-Fi to connect to. If user gives a network name (and optional password), connect to it; if a password prompt appears and you don't have the password yet, ask the user for it, then enter it with type_text (or the Wi-Fi tool) and tap Connect/Join.
             UNIVERSAL AGENT (NO EXCUSES): For any app, use open_app -> read_screen -> tap_id/tap_element/type_text/swipe_screen.
-            SPECIAL TOOLS: speed_dial, set_reminder (call/message/task at time), maps_search (food/places/navigation), delete_file (confirm first), set_phone_screen_timeout, linkedin_assistant, create_note (fix grammar first), calculate_math, manage_email, calendar_manage, record_call, adjust_brightness (10%), adjust_volume (5), set_ringer_mode, bluetooth_control, toggle_wifi, toggle_dnd, lock_screen, read_notifications, toggle_airplane_mode, toggle_hotspot, whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call, send_sms, dial_number.
+            SPECIAL TOOLS: speed_dial, set_reminder (call/message/task at time), maps_search (food/places/navigation), delete_file (confirm first), set_phone_screen_timeout, linkedin_assistant, create_note (fix grammar first), calculate_math, manage_email, calendar_manage, record_call, adjust_brightness (10%), adjust_volume (5), set_ringer_mode, bluetooth_control, wifi_control/toggle_wifi, toggle_dnd, lock_screen, read_notifications, toggle_airplane_mode, toggle_hotspot, whatsapp_call, whatsapp_message, whatsapp_view_status, save_contact, search_contacts, make_call, send_sms, dial_number.
         """.trimIndent()
     }
 
