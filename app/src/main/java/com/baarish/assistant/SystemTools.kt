@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import java.io.File
 import kotlin.math.roundToInt
 
 object SystemTools {
@@ -40,22 +39,19 @@ object SystemTools {
     fun deleteFileByName(context: Context, fileName: String): String {
         val q = fileName.trim().lowercase()
         if (q.isEmpty()) return "Tell me the exact filename to delete."
-        val musicDir = context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
-        musicDir?.listFiles()?.firstOrNull { it.name.lowercase().contains(q) }?.let { f ->
+        context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)?.listFiles()?.firstOrNull { it.name.lowercase().contains(q) }?.let { f ->
             if (f.delete()) return "Deleted ${f.name}."
         }
-        val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        dlDir?.listFiles()?.firstOrNull { it.name.lowercase().contains(q) }?.let { f ->
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.listFiles()?.firstOrNull { it.name.lowercase().contains(q) }?.let { f ->
             if (f.delete()) return "Deleted ${f.name} from Downloads."
         }
         val acc = BaarishAccessibilityService.instance
         val launched = ContactTools.launchApp(context, "files")
-        if (acc == null || launched.contains("not found")) return "Opened Files. Enable Finger Control or delete '$fileName' manually due to Android file protection."
+        if (acc == null || launched.contains("not found")) return "Opened Files. Delete '$fileName' manually due to Android file protection."
         try { Thread.sleep(1000) } catch (_: Exception) {}
         if (acc.tapByText("Search")) {
             try { Thread.sleep(500) } catch (_: Exception) {}
-            acc.typeText(fileName, null, true)
-            try { Thread.sleep(900) } catch (_: Exception) {}
+            acc.typeText(fileName, null, true); try { Thread.sleep(900) } catch (_: Exception) {}
         }
         return "Searched '$fileName' in Files so you can confirm and delete it safely."
     }
@@ -76,22 +72,54 @@ object SystemTools {
         } catch (e: Exception) { "Could not change brightness: ${e.message}" }
     }
 
-    fun toggleWifi(context: Context, turnOn: Boolean): String {
+    fun wifiControl(context: Context, action: String, networkName: String, password: String): String {
         val acc = BaarishAccessibilityService.instance
         if (acc == null) {
-            val act = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
-            ContactTools.safeStart(context, Intent(act)); return "Opened Wi-Fi panel."
+            ContactTools.safeStart(context, Intent(Settings.ACTION_WIFI_SETTINGS))
+            return "Opened Wi-Fi settings. Enable Finger Control in Settings so I can tap and connect automatically!"
         }
-        acc.pressNav("quick_settings"); try { Thread.sleep(800) } catch (_: Exception) {}
-        val scr = acc.readScreenSummary().lowercase()
-        val label = listOf("Wi-Fi", "Internet").firstOrNull { scr.contains(it.lowercase()) }
-        if (label != null && acc.tapByText(label)) {
-            try { Thread.sleep(600) } catch (_: Exception) {}
-            if (label == "Internet") { acc.tapByText("Wi-Fi"); try { Thread.sleep(400) } catch (_: Exception) {} }
-            acc.pressNav("back"); return if (turnOn) "Wi-Fi toggled on." else "Wi-Fi toggled off."
+        val act = action.lowercase().trim()
+        ContactTools.safeStart(context, Intent(Settings.ACTION_WIFI_SETTINGS))
+        try { Thread.sleep(1100) } catch (_: Exception) {}
+
+        val scr1 = acc.readScreenSummary()
+        val swLine = scr1.lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
+        val swId = swLine?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
+        val isOn = swLine?.contains("[ON]") == true
+
+        if (act == "off" || act == "disable") {
+            if (!isOn) return "Wi-Fi is already off."
+            if (swId != null && acc.tapById(swId)) return "Wi-Fi turned off."
+            return "Opened Wi-Fi settings to turn it off."
         }
-        ContactTools.safeStart(context, Intent(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))
-        return "Opened Wi-Fi settings."
+
+        if (!isOn && swId != null) {
+            acc.tapById(swId)
+            try { Thread.sleep(1800) } catch (_: Exception) {}
+        }
+
+        val net = networkName.trim()
+        if (net.isBlank()) {
+            val scr2 = acc.readScreenSummary()
+            return "Wi-Fi is on. SCREEN NETWORKS:\n$scr2"
+        }
+
+        var tapped = acc.tapByText(net)
+        if (!tapped) {
+            acc.scrollScreen("down")
+            try { Thread.sleep(700) } catch (_: Exception) {}
+            tapped = acc.tapByText(net)
+        }
+        if (!tapped) return "Wi-Fi is on, could not see '$net' on screen right now."
+
+        if (password.isNotBlank()) {
+            try { Thread.sleep(800) } catch (_: Exception) {}
+            if (acc.typeText(password, null, false)) {
+                try { Thread.sleep(400) } catch (_: Exception) {}
+                acc.tapByText("Connect")
+            }
+        }
+        return "Connecting Wi-Fi to $net."
     }
 
     fun toggleDnd(context: Context, turnOn: Boolean): String {
@@ -118,7 +146,7 @@ object SystemTools {
         val up = direction.lowercase() in listOf("up", "increase", "raise", "high", "loud")
         val cur = am.getStreamVolume(stream); val max = am.getStreamMaxVolume(stream)
         val target = (cur + if (up) steps else -steps).coerceIn(0, max)
-        return try { am.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI); if (up) "Volume: $target/$max." else "Volume: $target/$max." }
+        return try { am.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI); "Volume: $target/$max." }
         catch (_: SecurityException) { "Allow Do Not Disturb access for ringer volume." }
     }
 
