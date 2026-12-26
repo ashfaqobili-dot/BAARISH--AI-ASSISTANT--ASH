@@ -24,7 +24,6 @@
     .stage.peek .pupil { transform: translateX(3px) translateY(2px); }
     .stage.happy .blob { transform: translateY(-8px) scale(1.05); }
     .stage.happy .mouth { height: 8px; background: #fff; border-radius: 0 0 12px 12px; }
-
     .card { background: rgba(14,21,45,0.78); backdrop-filter: blur(16px); border: 1px solid rgba(99,102,241,0.3); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
     h1 { font-size: 20px; text-align: center; background: linear-gradient(90deg, #fff, #22d3ee, #ec4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
     .sub { font-size: 12px; color: #94a3b8; text-align: center; }
@@ -50,49 +49,35 @@
     <div class="blob b2"><div class="eyes"><div class="eye"><div class="pupil"></div></div><div class="eye"><div class="pupil"></div></div></div><div class="mouth"></div></div>
     <div class="blob b4"><div class="eyes"><div class="eye"><div class="pupil"></div></div><div class="eye"><div class="pupil"></div></div></div><div class="mouth"></div></div>
   </div>
-
   <div class="card">
     <h1>Welcome Back!</h1>
     <p id="provInfo" class="sub">Connect Google AI, ChatGPT, OpenRouter, or Groq</p>
-
     <div class="prov-row">
       <button class="prov-btn" data-p="gemini" onclick="pickProv('gemini')">Google AI</button>
       <button class="prov-btn" data-p="openai" onclick="pickProv('openai')">ChatGPT</button>
       <button class="prov-btn" data-p="openrouter" onclick="pickProv('openrouter')">OpenRouter</button>
       <button class="prov-btn" data-p="groq" onclick="pickProv('groq')">Groq</button>
     </div>
-
     <div id="chips" class="chips"></div>
-
-    <div class="in-wrap">
-      <input id="etModel" type="text" placeholder="Model ID" onfocus="lookBox(true)" oninput="lookBox(true)" onblur="lookBox(false)" />
-    </div>
-    <div class="in-wrap">
-      <input id="etKey" type="password" placeholder="Paste API Key here" onfocus="keyFocus()" oninput="keyFocus()" onblur="lookBox(false)" />
-      <button class="eye-btn" onclick="toggleEye()">👁️</button>
-    </div>
-
+    <div class="in-wrap"><input id="etModel" type="text" placeholder="Model ID" onfocus="lookBox(true)" oninput="lookBox(true)" onblur="lookBox(false)" /></div>
+    <div class="in-wrap"><input id="etKey" type="password" placeholder="Paste API Key here" onfocus="keyFocus()" oninput="keyFocus()" onblur="lookBox(false)" /><button class="eye-btn" onclick="toggleEye()">👁️</button></div>
     <button class="btn btn-save" onclick="saveNow()">✨ Save & Launch Baarish</button>
     <button id="btnOAuth" class="btn btn-oauth" onclick="oauthNow()">🌐 1-Tap Sign In (OpenRouter • Google/GitHub)</button>
     <button class="btn btn-sec" onclick="bridge?.openKeyPortal(curProv)">🔑 Get Free API Key in Chrome</button>
   </div>
-
   <script>
     const bridge = window.ConnectBridge || null;
-    let curProv = "gemini";
-    let keyShown = false;
+    let curProv = "gemini", keyShown = false;
     const cfg = {
       gemini: { info: "Google AI (Gemini): Free Google AI Studio key", def: "gemini-3.5-flash-lite", list: ["gemini-3.5-flash-lite", "gemini-helium", "gemini-3.8-flash"] },
       openai: { info: "ChatGPT (OpenAI): Official GPT models", def: "gpt-4o-mini", list: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-5-mini"] },
       openrouter: { info: "OpenRouter: Free models + ChatGPT + Claude", def: "openrouter/free", list: ["openrouter/free", "openai/gpt-4o-mini", "anthropic/claude-sonnet-4"] },
       groq: { info: "Groq: Ultra-fast Free Llama models", def: "llama-3.3-70b-versatile", list: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] }
     };
-
     function pickProv(p) {
       curProv = p;
       document.querySelectorAll(".prov-btn").forEach(b => b.classList.toggle("active", b.dataset.p === p));
-      const c = cfg[p];
-      document.getElementById("provInfo").textContent = c.info;
+      const c = cfg[p]; document.getElementById("provInfo").textContent = c.info;
       const ch = document.getElementById("chips"); ch.innerHTML = "";
       c.list.forEach(m => {
         const b = document.createElement("button"); b.className = "chip"; b.textContent = m.split("/").pop();
@@ -100,52 +85,18 @@
         ch.appendChild(b);
       });
       if (bridge) {
-        try {
-          const d = JSON.parse(bridge.getProviderState(p));
-          document.getElementById("etModel").value = d.model || c.def;
-          document.getElementById("etKey").value = d.key || "";
-        } catch (_) { document.getElementById("etModel").value = c.def; }
+        try { const d = JSON.parse(bridge.getProviderState(p)); document.getElementById("etModel").value = d.model || c.def; document.getElementById("etKey").value = d.key || ""; }
+        catch (_) { document.getElementById("etModel").value = c.def; }
       } else document.getElementById("etModel").value = c.def;
     }
-
-    function lookBox(active) {
-      const s = document.getElementById("stage");
-      s.classList.remove("shy", "peek");
-      if (active) s.classList.add("peek");
-    }
-    function keyFocus() {
-      const s = document.getElementById("stage");
-      s.classList.remove("shy", "peek");
-      s.classList.add(keyShown ? "peek" : "shy");
-    }
-    function toggleEye() {
-      keyShown = !keyShown;
-      document.getElementById("etKey").type = keyShown ? "text" : "password";
-      keyFocus();
-    }
-    function bounceHappy() {
-      const s = document.getElementById("stage");
-      s.classList.remove("shy", "peek"); s.classList.add("happy");
-      setTimeout(() => s.classList.remove("happy"), 700);
-    }
-    function saveNow() {
-      bounceHappy();
-      const m = document.getElementById("etModel").value.trim(), k = document.getElementById("etKey").value.trim();
-      setTimeout(() => bridge?.saveManual(curProv, m, k), 260);
-    }
-    function oauthNow() {
-      bounceHappy();
-      document.getElementById("btnOAuth").textContent = "Waiting for Chrome sign-in...";
-      bridge?.startOAuth();
-    }
-    window.onOAuthDone = (msg, ok) => {
-      document.getElementById("btnOAuth").textContent = "🌐 1-Tap Sign In (OpenRouter • Google/GitHub)";
-      if (ok) bounceHappy();
-    };
-    window.addEventListener("DOMContentLoaded", () => {
-      if (bridge) curProv = bridge.getActiveProvider() || "gemini";
-      pickProv(curProv);
-    });
+    function lookBox(active) { const s = document.getElementById("stage"); s.classList.remove("shy", "peek"); if (active) s.classList.add("peek"); }
+    function keyFocus() { const s = document.getElementById("stage"); s.classList.remove("shy", "peek"); s.classList.add(keyShown ? "peek" : "shy"); }
+    function toggleEye() { keyShown = !keyShown; document.getElementById("etKey").type = keyShown ? "text" : "password"; keyFocus(); }
+    function bounceHappy() { const s = document.getElementById("stage"); s.classList.remove("shy", "peek"); s.classList.add("happy"); setTimeout(() => s.classList.remove("happy"), 700); }
+    function saveNow() { bounceHappy(); const m = document.getElementById("etModel").value.trim(), k = document.getElementById("etKey").value.trim(); setTimeout(() => bridge?.saveManual(curProv, m, k), 260); }
+    function oauthNow() { bounceHappy(); document.getElementById("btnOAuth").textContent = "Waiting for Chrome sign-in..."; bridge?.startOAuth(); }
+    window.onOAuthDone = (msg, ok) => { document.getElementById("btnOAuth").textContent = "🌐 1-Tap Sign In (OpenRouter • Google/GitHub)"; if (ok) bounceHappy(); };
+    window.addEventListener("DOMContentLoaded", () => { if (bridge) curProv = bridge.getActiveProvider() || "gemini"; pickProv(curProv); });
   </script>
 </body>
 </html>
