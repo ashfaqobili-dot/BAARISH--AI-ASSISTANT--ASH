@@ -83,7 +83,9 @@ object SystemTools {
         try { Thread.sleep(1100) } catch (_: Exception) {}
 
         val scr1 = acc.readScreenSummary()
-        val swLine = scr1.lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
+        val swLine = scr1.lines().firstOrNull {
+            (it.contains("wi-fi", true) || it.contains("wlan", true)) && (it.contains("[ON]") || it.contains("[OFF]"))
+        } ?: scr1.lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
         val swId = swLine?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
         val isOn = swLine?.contains("[ON]") == true
 
@@ -95,7 +97,7 @@ object SystemTools {
 
         if (!isOn && swId != null) {
             acc.tapById(swId)
-            try { Thread.sleep(1800) } catch (_: Exception) {}
+            try { Thread.sleep(2200) } catch (_: Exception) {}
         }
 
         val net = networkName.trim()
@@ -110,16 +112,25 @@ object SystemTools {
             try { Thread.sleep(700) } catch (_: Exception) {}
             tapped = acc.tapByText(net)
         }
-        if (!tapped) return "Wi-Fi is on, could not see '$net' on screen right now."
+        if (!tapped) return "Wi-Fi is on, could not see '$net' on screen right now. SCREEN:\n${acc.readScreenSummary()}"
 
         if (password.isNotBlank()) {
-            try { Thread.sleep(800) } catch (_: Exception) {}
-            if (acc.typeText(password, null, false)) {
-                try { Thread.sleep(400) } catch (_: Exception) {}
-                acc.tapByText("Connect")
+            try { Thread.sleep(900) } catch (_: Exception) {}
+            var typed = acc.typeText(password, null, false)
+            if (!typed) {
+                if (acc.tapByText("Password") || acc.tapByText("Enter password")) {
+                    try { Thread.sleep(300) } catch (_: Exception) {}
+                }
+                typed = acc.typeText(password, "Password", false) || acc.typeText(password, null, false)
             }
+            if (!typed) return "Tapped '$net', but could not find the password box. SCREEN:\n${acc.readScreenSummary()}"
+            try { Thread.sleep(450) } catch (_: Exception) {}
+            val clicked = listOf("Connect", "Join", "Save", "OK").any { acc.tapByText(it) }
+            return if (clicked) "Connecting Wi-Fi to $net." else "Typed password for $net. SCREEN:\n${acc.readScreenSummary()}"
         }
-        return "Connecting Wi-Fi to $net."
+
+        try { Thread.sleep(700) } catch (_: Exception) {}
+        return "Tapped '$net'. SCREEN:\n${acc.readScreenSummary()}"
     }
 
     fun toggleDnd(context: Context, turnOn: Boolean): String {
