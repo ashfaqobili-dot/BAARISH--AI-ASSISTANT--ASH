@@ -1,70 +1,42 @@
-# 🌧️🌧️🌧️❤️🌸 BAARISH AI — Personal Voice Companion & Autonomous Android Agent
+# 🌧️🌧️🌸 BAARISH & ASH AI — Autonomous Android Companion
 
-> **Intelligence Beyond Imagination** • Created by **Ashfaq**
+> **Intelligence Beyond Imagination** • Created by **ashfaq**
 
-**BAARISH AI** is a custom, completely hands-free native Android AI assistant and autonomous phone agent built in **Kotlin + WebView Hybrid UI**. Designed to feel like talking to a real, caring companion while giving you full voice-driven control over your phone—combining Siri-style wake convenience, Gemini/ChatGPT intelligence, and Iron Man JARVIS-level automation.
+**BAARISH AI** is a custom, hands-free native Android AI assistant and autonomous phone agent built in **Kotlin + WebView Hybrid UI**. It combines Siri-style background wake-up, multi-model AI intelligence, an MCU JARVIS-style Sci-Fi HUD, and full phone automation.
 
 ---
 
-## ✨ What Makes BAARISH AI Unique
+## ✨ Key Features
 
-### 👩‍💻 Animated Lip-Syncing Anime Companion (No Globe!)
-* **Custom Indian Anime Avatar:** Floats seamlessly both inside the app and as a transparent pop-up overlay over any app when woken in the background.
-* **Real-Time Word-by-Word Lip Sync:** Uses Android's native `UtteranceProgressListener.onRangeStart` word tracker so her lips and mouth open and close in real-time sync with every spoken word, paired with natural eye blinking and gentle breathing animations.
-* **Gemini-Style Screen Edge Lighting:** Lights up all four edges of your phone screen with a smooth, non-touchable neon cyan/blue/pink/violet glow whenever she wakes up.
+### 👩‍💻 Dual Holographic Personas (`Baarish` & `Ash`)
+* **👩 Female (`Baarish`):** Warm, affectionate, emotionally supportive close-friend persona.
+* **🤵 Male (`Ash`):** Sharp, witty, loyal Tony Stark JARVIS-style AI partner.
+* **MCU Sci-Fi HUD & Emotion Aura:** Rotating holographic reticle rings, live telemetry, emotion-colored glows (`Angry`, `Sad`, `Happy`, `Caring`), gesture badges, word-synced voice rings, and **background blur while thinking**.
+* **Cute Animated Login (`connect.html`):** Interactive companion blobs that watch your typing, look away when your API key is hidden, and peek when revealed.
+* **Typed & Voice Replies:** Always replies in both text and spoken voice, with real-time **Barge-In interruption** (speak over or tap to interrupt mid-sentence!).
 
-### 🎙️ Custom Hands-Free Wake Words & Greetings
-* **Offline Wake Detection:** Uses **Vosk (`vosk-model-small-en-in-0.4`)** inside a persistent background Foreground Service to listen offline for **`"Rain"`**, **`"Hey Rain"`**, **`"Baby"`**, **`"Bro"`**, **`"Hi"`**, and **`"Hey Baarish"`** (with whole-word protection against false triggers and live notification diagnostics).
-* **Locked-Screen Wake-Up:** Wakes locked black screens via `WakeLock` + `FullScreenIntent` directly into Voice Mode.
-* **Personalized Time & Language Greetings:**
-  * **English:** *"Good morning / afternoon / evening sir"* (Male) or *"Good morning / afternoon / evening, tell me darling"* (Female)
-  * **Hindi:** *"बोलिए जान"* (Female) / *"बोलिए जी"* (Male)
-  * **Telugu:** *"చెప్పు బంగారం"* (`Cheppu bangaram`)
+### 🎙️ Custom Wake Words & Personalized Greetings
+* **Offline Wake Words (Vosk):** Listens for **`"Rain"`**, **`"Ash"`**, **`"Baby"`**, **`"Bro"`**, **`"Hi"`**, and **`"Hey Baarish"`**, lighting up screen edges like Gemini (`EdgeGlowView`).
+* **Name-Based Greetings:** Personalized greetings for **Ashfaq** (*"darling"*, *"बोलिए जान"*, *"చెప్పు బంగారం"*), and polite time-based greetings (*"Good morning / evening [Name]"*) for everyone else.
+* **12+ Languages:** Auto-detects and speaks back in **English (India/Hinglish), Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, Urdu, US/UK English, Spanish, and French**.
 
-### ❤️ Human-Like Emotional Supporter & Dual Personalities
-* **👩 Female Mode (`Baarish`):** Warm, affectionate, emotionally intelligent best friend. Never uses robotic *"As an AI..."* phrases—listens gently, validates feelings, and automatically softens and slows her voice pace when comforting you.
-* **🤵 Male Mode (`Jarvis`):** Sharp, witty, loyal Tony Stark JARVIS-style AI partner.
-* **Long-Term Memory Vault:** Quietly saves important feelings, friends, birthdays, and preferences across days using `save_memory`.
-* **12+ Languages & Auto-Match Voice:** Understands and automatically switches spoken voice script across **English (India/Hinglish), Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, Urdu, US/UK English, Spanish, and French**.
+### 🤖 Autonomous Phone, App & Executive Agent
+* **WhatsApp & Contacts:** Fuzzy Indian contact search (handles emojis & spelling variations), save contacts, SIM & WhatsApp voice/video calls, **Loudspeaker** calling, **Speed Dial** in Settings, WhatsApp messages, and viewing/liking/commenting on WhatsApp Status.
+* **Emergency Assistant:** Asks about the situation and calls **`100`**, **`108`**, or **`112`**.
+* **LinkedIn, Gmail, Calendar & Notes:** Checks LinkedIn notifications/messages and drafts/posts; reads Gmail Inbox & Spam and writes/drafts/sends emails; lists, adds, edits, and deletes Google Calendar events; polishes grammar and saves notes in your Notes app.
+* **Timed Voice Reminders:** Schedules exact reminders to call, message, or complete tasks—pops up at the scheduled time and asks if you want to execute it now.
+* **Hardware & System:** Precision math calculator, Google Maps & food suggestions, file deletion helper, call recording helper, **Brightness ±10%**, **Volume ±5**, **Vibrate / Silent / Sound**, **Bluetooth** (turns on, lists devices, connects by name), **Hotspot**, **Airplane Mode**, **Wi-Fi**, **DND**, **Lock Screen**, **Notification Reader**, **App Awake Timer (`1/2/5/10m`)**, and **Phone Display Sleep Timer**.
 
-### 🤖 Full Finger & Phone Automation
-* **Autonomous Screen Control (`BaarishAccessibilityService`):** Opens YouTube (with search), Gmail, WhatsApp, or any installed app; reads numbered buttons, switches, input fields, and unlabeled icons with `(x%, y%)` coordinates; taps by ID, text, or coordinates; long-presses, double-taps, types with auto-Enter/Search, swipes, scrolls, takes screenshots, and pulls down Notifications / Quick Settings.
-* **Calls, Loudspeaker & Messaging:** Dials contacts or raw phone numbers (`dial_number`), turns on **Speakerphone / Loudspeaker** automatically on request (*"Wife ko call karo loudspeaker mein"*), sends SMS, sends WhatsApp messages (auto-tapping Send when Accessibility is ON), and composes emails.
-* **Everyday & Live Tools:** Sets alarms & timers, toggles flashlight, controls music playback (`play/pause/next/previous`), checks live time/date/battery, fetches live city weather (`Open-Meteo`), searches live web facts, and analyzes Gallery photos (`📷` Photo Vision).
-* **Offline Identity:** Answers *"I was created by Ashfaq Bro!"* both online and completely offline.
-
-### 🔌 Multi-Provider AI & Automatic Failover
-* **Connect Any Brain (`ConnectActivity`):** Supports **Google AI (Gemini)**, **ChatGPT (OpenAI)**, **OpenRouter (1-Tap OAuth PKCE Sign-In)**, and **Groq (`llama-3.3-70b-versatile`)**.
-* **Zero-Failure Backup:** If a model hits high demand (`503` / `429`), Baarish automatically fails over across free Gemini models (`gemini-3.5-flash-lite` → `gemini-helium` → `gemini-3.8-flash` → `gemini-3.6-flash`), backup provider keys, and instant on-device command execution.
-
-### 🎨 Flagship Pro UI/UX
-* Glassmorphism dark & light themes, animated neon pill toggle switches, custom voice cards, glowing speed slider, real-time audio waveforms, Markdown & code blocks, **Play / Copy / Retry**, 8 Explore AI modes, and persistent local Conversation History.
+### 🧠 On-Device ML Memory & Privacy
+* **Local SQLite + TF-IDF Memory (`MemoryBrain`):** Extracts facts & moods automatically, learns time-of-day habits, and retrieves relevant context via TF-IDF cosine similarity.
+* **Privacy & Identity Rules:** Keeps source/coding details private (*"It's private, ask Ashfaq."*) and answers creator & purpose questions cleanly.
 
 ---
 
 ## 🛠️ Tech Stack
-* **Language:** Kotlin (`minSdk 26`, `targetSdk 35`)
-* **Wake Word:** Vosk Android (`0.3.75`) — Indian English offline model
-* **Speech & Voice:** Android `SpeechRecognizer` + `TextToSpeech` (with `onRangeStart` lip-sync & script auto-detection)
-* **Frontend UI:** Android `WebView` + `@JavascriptInterface` Bridge (HTML5, CSS3 Glassmorphism, Canvas 2D, Dynamic SVG)
-* **Automation:** Android `AccessibilityService` (`GestureDescription` + Node Tree Inspector)
-* **CI/CD:** GitHub Actions (`gradle assembleDebug` + automated direct APK Releases)
+* **Kotlin** (`minSdk 26`, `targetSdk 35`) • **Vosk Android** (`0.3.75`) • **Android `AccessibilityService` & `AudioRecord` + `AcousticEchoCanceler`** • **SQLite + TF-IDF ML** • **HTML5/CSS3/Canvas WebView Bridge** • **GitHub Actions CI/CD**
 
 ---
 
-## 📲 Installation & Setup (Android 14–16)
-1. Download the latest **`Baarish-AI.apk`** directly from the **Releases** section of this repository and install it.
-2. Open **Baarish** and connect an API key under **Settings → AI Brain & Sign-In** (**Google AI Studio**, **Groq**, **OpenRouter 1-Tap Sign-In**, or **ChatGPT**).
-3. Open **Settings → Lock-Screen, Battery & SMS** and enable:
-   * **Unrestricted** battery usage
-   * **Allow display over other apps**
-   * **Allow full-screen notifications** *(for waking locked screens)*
-   * **App Info → 3 dots (top-right) → Allow restricted settings** *(required on Android 15/16 for SMS & Accessibility)*
-4. Open **Settings → Finger Screen Control** and turn **ON** **Baarish Screen Control**.
-5. *(Recommended for Hindi/Telugu)* Download Hindi/Telugu voice data in **Phone Settings → Text-to-speech output → Google Speech Services**.
-6. Toggle **Hands-Free Wake Word** ON and just say **`"Rain"`**, **`"Baby"`**, **`"Bro"`**, or **`"Hi"`**!
-
----
-
-## 👨‍💻 Creator
-Designed, customized, and built by **Ashfaq**.
+## 📲 Installation
+Download **`Baarish-AI.apk`** from **Releases**, install it, grant permissions under **Settings → Lock-Screen, Battery & Permissions**, enable **Baarish Screen Control** in Accessibility, and save **`Ashfaq`** in **Profile**!
