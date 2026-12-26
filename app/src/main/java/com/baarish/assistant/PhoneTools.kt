@@ -34,6 +34,7 @@ class PhoneTools(private val context: Context) {
             return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
         }
         return JSONArray().apply {
+            put(t("toggle_wifi", "Turn Wi-Fi on/off, list networks, or connect to a Wi-Fi network.", listOf("action" to "on, off, or connect", "network_name" to "Optional Wi-Fi name", "password" to "Optional password"), listOf("action")))
             put(t("emergency_call", "Dial emergency number 100, 108, or 112.", listOf("number" to "100, 108, or 112", "speakerphone" to "Speaker"), listOf("number"), mapOf("speakerphone" to "boolean")))
             put(t("speed_dial", "Call a saved speed dial slot or name.", listOf("query" to "Slot or name, or empty to list"), emptyList()))
             put(t("set_reminder", "Set reminder to call, message, or do a task at a time.", listOf("task_type" to "call, message, or task", "target" to "Person or task", "message_text" to "Msg if message", "label" to "Label", "delay_minutes" to "Minutes from now", "at_time" to "HH:mm or YYYY-MM-DD HH:mm"), listOf("task_type", "target"), mapOf("delay_minutes" to "integer")))
@@ -50,7 +51,6 @@ class PhoneTools(private val context: Context) {
             put(t("adjust_volume", "Increase or decrease volume (default 5).", listOf("direction" to "increase/decrease", "steps" to "5", "stream" to "media, ring, alarm, call"), listOf("direction"), mapOf("steps" to "integer")))
             put(t("set_ringer_mode", "Set ringer: vibrate, silent, or sound.", listOf("mode" to "vibrate, silent, sound"), listOf("mode")))
             put(t("bluetooth_control", "Turn Bluetooth on/off, list paired, or connect.", listOf("action" to "on, off, connect", "device_name" to "Device"), listOf("action")))
-            put(t("toggle_wifi", "Wi-Fi on or off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("toggle_dnd", "Do Not Disturb on or off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
             put(t("lock_screen", "Lock phone screen.", emptyList(), emptyList()))
             put(t("read_notifications", "Read current notifications.", emptyList(), emptyList()))
@@ -89,6 +89,10 @@ class PhoneTools(private val context: Context) {
         brain.recordHabit(name)
         val acc = BaarishAccessibilityService.instance
         return when (name) {
+            "toggle_wifi" -> {
+                val act = args.optString("action", "").ifBlank { if (args.optBoolean("turn_on", true)) "on" else "off" }
+                SystemTools.wifiControl(context, act, args.optString("network_name"), args.optString("password"))
+            }
             "emergency_call" -> ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", args.optString("number")).put("speakerphone", args.optBoolean("speakerphone", true)))
             "speed_dial" -> ReminderHelper.callSpeedDial(context, args.optString("query"))
             "set_reminder" -> ReminderHelper.scheduleReminder(context, args.optString("task_type", "task"), args.optString("target"), args.optString("message_text"), args.optString("label"), args.optInt("delay_minutes", 0), args.optString("at_time"))
@@ -110,7 +114,6 @@ class PhoneTools(private val context: Context) {
             "adjust_volume" -> SystemTools.adjustVolume(context, args.optString("direction", "increase"), args.optInt("steps", 5), args.optString("stream", "media"))
             "set_ringer_mode" -> SystemTools.setRingerMode(context, args.optString("mode", "sound"))
             "bluetooth_control" -> SystemTools.bluetoothControl(context, args.optString("action", "on"), args.optString("device_name", ""))
-            "toggle_wifi" -> SystemTools.toggleWifi(context, args.optBoolean("turn_on", true))
             "toggle_dnd" -> SystemTools.toggleDnd(context, args.optBoolean("turn_on", true))
             "lock_screen" -> SystemTools.lockScreen()
             "read_notifications" -> SystemTools.readNotifications()
@@ -180,5 +183,4 @@ class PhoneTools(private val context: Context) {
         val rawDigits = rawText.replace(Regex("[^0-9]"), "")
         if (q.contains("speed dial")) return ReminderHelper.callSpeedDial(context, q)
         if (q.contains("brightness")) return SystemTools.adjustBrightness(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 10)
-        if (q.contains("volume")) return SystemTools.adjustVolume(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 5)
-        if (q.contains("vibrate") || q.contains("silent mode") || q.contains("sound mode")) return SystemTools.setRingerMode(context, if (q.contains("vibrate")) "vibrate" else i
+        if (q.contains("volume")) return SystemTools.adjustVolume(conte
