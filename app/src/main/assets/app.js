@@ -344,4 +344,72 @@ function syncNativeState() {
     document.getElementById("rangeSpeed").value = st.speed || 1.12; updateSpeedLabel(st.speed || 1.12);
     document.getElementById("selAppAwake").value = String(st.appAwakeMins || 0);
     document.getElementById("selPhoneTimeout").value = String(st.phoneTimeoutMins || 2);
-    if (st.userName) { document.getElementById("etUserName").value = st.userName; localStorage.setItem("baarish_user", st.
+    if (st.userName) { document.getElementById("etUserName").value = st.userName; localStorage.setItem("baarish_user", st.userName); }
+    const g = st.gender || "female";
+    updateGenderButtons(g);
+    applyPersonaVisuals(g);
+    renderSpeedDials();
+  } catch (_) {}
+}
+
+function showToast(msg) {
+  let el = document.getElementById("toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.style.cssText = "position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,0.94);color:#e2e8f0;border:1px solid rgba(56,189,248,0.45);padding:8px 16px;border-radius:99px;font-size:13px;z-index:9999;pointer-events:none;transition:opacity 0.25s;";
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.opacity = "1";
+  el.classList.remove("hidden");
+  clearTimeout(window._toastTm);
+  window._toastTm = setTimeout(() => { el.style.opacity = "0"; }, 2200);
+}
+
+window.onNativeStateSync = syncNativeState;
+window.onMouthPulse = () => { mouthPulse = 1.0; };
+window.onAudioRms = (lvl) => { audioLevel = Math.max(0.1, Math.min(1.0, Number(lvl) || 0.2)); };
+window.onEmotionChange = (emo) => { currentEmotion = emo || "CALM"; applyEmotionVisuals(); };
+window.onAiStateChange = (s) => { setState(s || "IDLE"); };
+window.onPhotoSelected = (b64, mime) => {
+  pendingPhoto = { b64, mime };
+  document.getElementById("photoPreviewBar")?.classList.remove("hidden");
+  const img = document.getElementById("photoPreviewImg");
+  if (img) img.src = `data:${mime};base64,${b64}`;
+};
+window.onVoiceRecognized = (u) => {
+  const el = document.getElementById("voiceLiveText");
+  if (el) el.textContent = u;
+  addMessage("user", u, true, false);
+};
+window.onAiReply = (text, isVoice) => {
+  setTyping(false);
+  if (isVoice) {
+    const el = document.getElementById("voiceLiveText");
+    if (el) el.textContent = text;
+  }
+  addMessage("ai", text, true, true);
+};
+window.onVoiceClosed = () => {
+  inVoiceOverlay = false;
+  document.getElementById("voiceOverlay")?.classList.add("hidden");
+  setState("IDLE");
+};
+
+window.addEventListener("DOMContentLoaded", () => {
+  injectSciFiTheme();
+  mountHudRing("homeAvatar", 0);
+  mountHudRing("voiceAvatar", 1);
+  if (localStorage.getItem("baarish_theme") === "light") toggleThemeMode(true);
+  if (!animEnabled) toggleAnimPref(false);
+  const savedUser = localStorage.getItem("baarish_user");
+  if (savedUser && document.getElementById("etUserName")) document.getElementById("etUserName").value = savedUser;
+  document.getElementById("chatInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+  });
+  applyEmotionVisuals();
+  applyPersonaVisuals(currentGender);
+  syncNativeState();
+  requestAnimationFrame(animLoop);
+});
