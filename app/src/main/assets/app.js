@@ -39,11 +39,9 @@ function injectSciFiTheme() {
 function mountHudRing(containerId, idx) {
   const host = document.getElementById(containerId);
   if (!host || host.querySelector(".hud-ring")) return;
-  const ring = document.createElement("div");
-  ring.className = "hud-ring";
+  const ring = document.createElement("div"); ring.className = "hud-ring";
   ring.innerHTML = `<svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="50" r="47" fill="none" stroke="#22d3ee" stroke-width="0.8" stroke-dasharray="14 6 4 6"/><circle cx="50" cy="50" r="44" fill="none" stroke="#ec4899" stroke-width="0.6" stroke-dasharray="2 5"/></svg>`;
-  const inner = document.createElement("div");
-  inner.className = "hud-ring-inner";
+  const inner = document.createElement("div"); inner.className = "hud-ring-inner";
   inner.innerHTML = `<svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="50" r="46" fill="none" stroke="#38bdf8" stroke-width="0.9" stroke-dasharray="24 18"/></svg>`;
   host.appendChild(ring); host.appendChild(inner);
   ensureEmotionBadge(containerId, "emoBadge_" + idx);
@@ -52,10 +50,7 @@ function mountHudRing(containerId, idx) {
 function updateHudTelemetry() {
   let tel = document.getElementById("hudTelemetry");
   const copy = document.querySelector(".hero-copy");
-  if (!tel && copy) {
-    tel = document.createElement("div"); tel.id = "hudTelemetry"; tel.className = "hud-telemetry";
-    copy.appendChild(tel);
-  }
+  if (!tel && copy) { tel = document.createElement("div"); tel.id = "hudTelemetry"; tel.className = "hud-telemetry"; copy.appendChild(tel); }
   if (!tel) return;
   const name = currentGender === "male" ? "ASH.CORE" : "BAARISH.CORE";
   const act = { IDLE: "STANDBY • READY", LISTENING: "MIC.CAPTURE • ACTIVE", THINKING: "NEURAL.PROCESS • THINKING", SPEAKING: "VOICE.SYNTH • STREAMING" }[aiState] || "ONLINE";
@@ -73,8 +68,7 @@ function setImgSafe(el, pngName) {
 }
 
 function ensureEmotionBadge(containerId, badgeId) {
-  const host = document.getElementById(containerId);
-  if (!host) return null;
+  const host = document.getElementById(containerId); if (!host) return null;
   let b = document.getElementById(badgeId);
   if (!b) {
     b = document.createElement("div"); b.id = badgeId;
@@ -118,8 +112,7 @@ function applyPersonaVisuals(g) {
 
 let t = 0;
 function renderWave() {
-  const c = document.getElementById("waveCanvas");
-  if (!c || !inVoiceOverlay) return;
+  const c = document.getElementById("waveCanvas"); if (!c || !inVoiceOverlay) return;
   const ctx = c.getContext("2d"), w = c.width, h = c.height, mid = h / 2;
   ctx.clearRect(0, 0, w, h);
   const active = aiState === "LISTENING" || aiState === "SPEAKING";
@@ -173,9 +166,9 @@ function launchExplore(mode) {
     chat: "Hey! I'm right here—tell me whatever is on your mind today.",
     study: "Act as my AI Study Partner. Ask me what subject I'm studying and explain it clearly.",
     code: "Act as my Coding Assistant. Ask what language or coding bug I need help with.",
-    research: "Ask me today's live news, weather, LinkedIn notifications, or emails!",
-    planner: "Ask me to edit your Google Calendar, save a note, or set an alarm!",
-    reminder: "Tell me to turn on hotspot, bluetooth, brightness, airplane mode, or call on WhatsApp!"
+    research: "Ask me for nearby restaurants on Google Maps, LinkedIn notifications, or Gmail!",
+    planner: "Ask me to edit your Google Calendar, save a note, or set a reminder to call someone!",
+    reminder: "Tell me to turn on hotspot, bluetooth, brightness, airplane mode, or speed dial!"
   };
   startNewChat();
   if (mode === "chat" || mode === "research" || mode === "planner" || mode === "reminder") addMessage("ai", prompts[mode], false);
@@ -264,6 +257,44 @@ function clearAllHistory() {
   applyPersonaVisuals(currentGender); nativeCall("clearNativeHistory"); renderHistoryList(); showToast("History cleared");
 }
 
+function renderSpeedDials() {
+  const box = document.getElementById("speedDialList");
+  if (!box || !bridge?.getSpeedDials) return;
+  box.innerHTML = "";
+  try {
+    const items = JSON.parse(bridge.getSpeedDials());
+    if (!items.length) { box.innerHTML = `<span class="muted">No speed dials added yet.</span>`; return; }
+    items.forEach(it => {
+      const r = document.createElement("div");
+      r.className = "row-between";
+      r.style.cssText = "padding:6px 10px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.2);font-size:13px;";
+      r.innerHTML = `<span>⚡ <strong>${escapeHtml(it.name)}</strong> → ${escapeHtml(it.number)}</span><button class="mini-btn danger">✕</button>`;
+      r.querySelector("button").onclick = () => removeSpeedDial(it.name);
+      box.appendChild(r);
+    });
+  } catch (_) {}
+}
+
+function addSpeedDial() {
+  const n = document.getElementById("sdName").value.trim();
+  const num = document.getElementById("sdNum").value.trim();
+  if (!n || !num) { showToast("Enter both slot/name and number"); return; }
+  bridge?.addSpeedDial?.(n, num);
+  document.getElementById("sdName").value = "";
+  document.getElementById("sdNum").value = "";
+  renderSpeedDials();
+  showToast(`Speed dial '${n}' saved`);
+}
+
+function removeSpeedDial(name) {
+  bridge?.deleteSpeedDial?.(name);
+  renderSpeedDials();
+  showToast("Removed speed dial");
+}
+
+function saveAppAwake(v) { bridge?.setAppAwakeMinutes?.(parseInt(v, 10) || 0); showToast(v === "0" ? "App awake timer off" : `Screen kept awake ${v} min`); }
+function savePhoneTimeout(v) { bridge?.setPhoneTimeoutMinutes?.(parseInt(v, 10) || 2); }
+
 function openVoiceMode() {
   inVoiceOverlay = true; isMuted = false; applyPersonaVisuals(currentGender);
   document.getElementById("btnVoiceMute").textContent = "🔇 Mute";
@@ -298,9 +329,7 @@ function updateGenderButtons(g) { document.getElementById("btnVoiceFemale")?.cla
 function saveVoicePrefs() { bridge?.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value)); }
 function saveUserName() {
   const n = document.getElementById("etUserName").value.trim();
-  localStorage.setItem("baarish_user", n);
-  bridge?.setUserName?.(n);
-  showToast("Profile saved");
+  localStorage.setItem("baarish_user", n); bridge?.setUserName?.(n); showToast("Profile saved");
 }
 function nativeCall(fn) { if (bridge && typeof bridge[fn] === "function") bridge[fn](); }
 
@@ -313,30 +342,6 @@ function syncNativeState() {
     document.getElementById("toggleWakeWord").checked = !!st.wakeOn;
     document.getElementById("selLang").value = st.lang || "en-IN";
     document.getElementById("rangeSpeed").value = st.speed || 1.12; updateSpeedLabel(st.speed || 1.12);
-    if (st.userName) { document.getElementById("etUserName").value = st.userName; localStorage.setItem("baarish_user", st.userName); }
-    updateGenderButtons(st.voiceGender || "female"); applyPersonaVisuals(st.voiceGender || "female");
-    document.getElementById("profProvider").textContent = `${st.provider || "gemini"} (${st.model || ""})`;
-    document.getElementById("profWakeDebug").textContent = st.lastHeard || "Waiting...";
-  } catch (_) {}
-}
-
-function showToast(msg) {
-  const el = document.getElementById("toast"); el.textContent = msg; el.classList.remove("hidden");
-  clearTimeout(window._tTimer); window._tTimer = setTimeout(() => el.classList.add("hidden"), 2200);
-}
-
-window.onPhotoSelected = (b64, mime) => { pendingPhoto = { b64, mime }; document.getElementById("photoThumb").src = `data:${mime};base64,${b64}`; document.getElementById("photoPreviewBar").classList.remove("hidden"); };
-window.onMouthPulse = () => { mouthPulse = 1.0; };
-window.onEmotionChange = (em) => { currentEmotion = em || "CALM"; applyEmotionVisuals(); };
-window.onAiReply = (text, fromVoice) => { setTyping(false); addMessage("ai", text, true, !fromVoice); if (inVoiceOverlay) document.getElementById("voiceLiveText").textContent = text; };
-window.onVoiceRecognized = (text) => { addMessage("user", text, true); if (inVoiceOverlay) document.getElementById("voiceLiveText").textContent = `"${text}"`; };
-window.onAiStateChange = (s) => setState(s);
-window.onAudioRms = (rms) => { audioLevel = Math.min(1, Math.max(0.1, rms)); };
-window.onVoiceClosed = () => { inVoiceOverlay = false; document.getElementById("voiceOverlay").classList.add("hidden"); setState("IDLE"); };
-window.onNativeStateSync = () => syncNativeState();
-window.openVoiceFromWake = () => openVoiceMode();
-
-window.addEventListener("DOMContentLoaded", () => {
-  injectSciFiTheme();
-  mountHudRing("homeAvatar", 0); mountHudRing("voiceAvatar", 1);
-  if (localStorage.getItem("baarish_
+    document.getElementById("selAppAwake").value = String(st.appAwakeMins || 0);
+    document.getElementById("selPhoneTimeout").value = String(st.phoneTimeoutMins || 2);
+    if (st.userName) { document.getElementById("etUserName").value = st.userName; localStorage.setItem("baarish_user", st.
