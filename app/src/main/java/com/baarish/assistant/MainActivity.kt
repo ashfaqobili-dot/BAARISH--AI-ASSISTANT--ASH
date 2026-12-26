@@ -328,4 +328,5 @@ class MainActivity : AppCompatActivity() {
             inConversation = false; destroyRecognizer(); voiceEngine.stop(); applyAppAwakeTimer()
             if (prefs.getBoolean("service_enabled", false)) ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, BaarishService::class.java).apply { action = BaarishService.ACTION_RESUME })
         }
-       
+    }
+}
