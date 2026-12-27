@@ -20,6 +20,8 @@ import kotlin.math.min
 object ContactTools {
 
     private val mh = Handler(Looper.getMainLooper())
+    private var cachedList: List<Pair<String, String>>? = null
+    private var cacheTs = 0L
 
     fun safeStart(context: Context, intent: Intent) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -46,7 +48,7 @@ object ContactTools {
 
     fun launchApp(context: Context, query: String): String {
         val cleaned = query.trim().lowercase().removePrefix("my ").removePrefix("the ").removeSuffix(" app").trim()
-        val q = when (cleaned) { "yt" -> "youtube"; "wa", "whats app" -> "whatsapp"; "mail", "mails", "email" -> "gmail"; "dialer", "dialing pad", "dialpad" -> "phone"; "linkdin" -> "linkedin"; else -> cleaned }
+        val q = when (cleaned) { "yt" -> "youtube"; "wa", "whats app" -> "whatsapp"; "mail", "mails", "email" -> "gmail"; "dialer", "dialing pad", "dialpad" -> "phone"; "linkdin" -> "linkedin"; "nep tune", "music", "music player" -> "neptune"; else -> cleaned }
         val pm = context.packageManager
         val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == q } ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(q) } ?: return "App '$query' not found."
@@ -55,14 +57,12 @@ object ContactTools {
         return "Opened ${match.loadLabel(pm)}."
     }
 
-    fun findMatches(context: Context, rawQuery: String): List<Pair<String, String>> {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
-        val q = rawQuery.replace(Regex("[^a-zA-Z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
-        if (q.isEmpty()) return emptyList()
-        val qWords = q.split(" ").filter { it.isNotEmpty() }
-
-        val scored = mutableListOf<Triple<Int, String, String>>()
+    private fun loadAllContacts(context: Context): List<Pair<String, String>> {
+        val now = System.currentTimeMillis()
+        cachedList?.let { if (now - cacheTs < 60000L) return it }
+        val out = mutableListOf<Pair<String, String>>()
         val seenNums = HashSet<String>()
+        val seenNames = HashSet<String>()
         context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
             val ni = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
             val numi = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
@@ -70,26 +70,54 @@ object ContactTools {
                 val n = c.getString(ni) ?: continue
                 val num = c.getString(numi) ?: continue
                 val tail = num.replace(Regex("[^0-9]"), "").takeLast(10)
-                if (tail.isEmpty() || !seenNums.add(tail)) continue
+                val cleanKey = n.replace(Regex("[^a-zA-Z0-9]"), "").lowercase()
+                if (tail.isNotEmpty() && seenNums.add(tail) && seenNames.add(cleanKey)) out.add(n to num)
+            }
+        }
+        cachedList = out; cacheTs = now
+        return out
+    }
 
-                val clean = n.replace(Regex("[^a-zA-Z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
-                val words = clean.split(" ").filter { it.isNotEmpty() }
-                val score = when {
-                    clean == q -> 100
-                    clean.startsWith(q) -> 90
-                    words.any { it == q } -> 85
-                    qWords.all { qw -> words.any { it == qw || it.startsWith(qw) } } -> 80
-                    clean.contains(q) -> 70
-                    q.length >= 4 && words.any { w -> w.length >= 3 && editDist(w, q) <= 2 } -> 55
+    private fun normalizeAliases(s: String): String = s
+        .replace("saab", "sahb").replace("sahab", "sahb")
+        .replace("mummy", "mother").replace("ammi", "mother").replace("mom", "mother")
+        .replace("daddy", "father").replace("papa", "father").replace("abbu", "father").replace("dad", "father")
+        .replace("bhaiya", "bhai")
+
+    fun findMatches(context: Context, rawQuery: String): List<Pair<String, String>> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val qRaw = rawQuery.replace(Regex("[^a-zA-Z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
+        if (qRaw.isEmpty()) return emptyList()
+        val qAlt = normalizeAliases(qRaw)
+        val queries = listOf(qRaw, qAlt).distinct()
+
+        val scored = mutableListOf<Triple<Int, String, String>>()
+        for ((n, num) in loadAllContacts(context)) {
+            val clean = n.replace(Regex("[^a-zA-Z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
+            val cleanAlt = normalizeAliases(clean)
+            val words = clean.split(" ").filter { it.isNotEmpty() }
+            val wordsAlt = cleanAlt.split(" ").filter { it.isNotEmpty() }
+
+            var best = 0
+            for (q in queries) {
+                val qwList = q.split(" ").filter { it.isNotEmpty() }
+                val s = when {
+                    clean == q || cleanAlt == q -> 100
+                    clean.startsWith(q) || cleanAlt.startsWith(q) -> 92
+                    words.any { it == q } || wordsAlt.any { it == q } -> 88
+                    qwList.all { qw -> words.any { it == qw || it.startsWith(qw) } || wordsAlt.any { it == qw || it.startsWith(qw) } } -> 82
+                    clean.contains(q) || cleanAlt.contains(q) -> 72
+                    q.length >= 4 && words.any { w -> w.length >= 3 && editDist(w, q) <= 2 } -> 56
                     else -> 0
                 }
-                if (score > 0) scored.add(Triple(score, n, num))
+                if (s > best) best = s
             }
+            if (best > 0) scored.add(Triple(best, n, num))
         }
         if (scored.isEmpty()) return emptyList()
         scored.sortByDescending { it.first }
         val topScore = scored.first().first
-        return scored.filter { it.first >= topScore - 5 }.map { it.second to it.third }
+        return scored.filter { it.first == topScore }.map { it.second to it.third }
     }
 
     private fun editDist(a: String, b: String): Int {
@@ -106,11 +134,10 @@ object ContactTools {
     fun saveContact(context: Context, name: String, phone: String): String {
         val n = name.trim(); val p = phone.replace(Regex("[^0-9+*#]"), "")
         if (n.isEmpty() || p.length < 3) return "Need both a contact name and valid phone number."
+        cachedList = null
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             safeStart(context, Intent(ContactsContract.Intents.Insert.ACTION).apply {
-                type = ContactsContract.RawContacts.CONTENT_TYPE
-                putExtra(ContactsContract.Intents.Insert.NAME, n)
-                putExtra(ContactsContract.Intents.Insert.PHONE, p)
+                type = ContactsContract.RawContacts.CONTENT_TYPE; putExtra(ContactsContract.Intents.Insert.NAME, n); putExtra(ContactsContract.Intents.Insert.PHONE, p)
             })
             return "Opened save contact screen for $n ($p)."
         }
@@ -137,19 +164,18 @@ object ContactTools {
         if (name == "make_call" && rawDigits.length >= 3 && rawInput.none { it.isLetter() }) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
             val spk = args.optBoolean("speakerphone", false)
-            safeStart(context, Intent(Intent.ACTION_CALL, Uri.parse("tel:$rawDigits"))); if (spk) enableSpeakerAfterDial(context)
+            safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$rawDigits"))); if (spk) enableSpeakerAfterDial(context)
             return "Calling $rawDigits now."
         }
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "Contacts permission not granted. Open Settings -> Lock-Screen, Battery & SMS."
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "Contacts permission not granted. Open Settings -> Lock-Screen, Battery & Permissions."
         val matches = findMatches(context, rawInput)
         if (matches.isEmpty()) return "No contact found matching '$rawInput'."
-        if (matches.size > 1) return "Multiple contacts matched: ${matches.take(4).joinToString(", ") { it.first }}. Ask which one."
         val (mName, num) = matches.first(); val msg = args.optString("message").trim()
         return when (name) {
             "make_call" -> {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return "Call permission not granted."
                 val spk = args.optBoolean("speakerphone", false)
-                safeStart(context, Intent(Intent.ACTION_CALL, Uri.parse("tel:$num"))); if (spk) enableSpeakerAfterDial(context)
+                safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:$num"))); if (spk) enableSpeakerAfterDial(context)
                 if (spk) "Calling $mName on speakerphone." else "Calling $mName now."
             }
             "send_sms" -> {
