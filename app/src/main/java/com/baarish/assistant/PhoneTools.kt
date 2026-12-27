@@ -1,7 +1,6 @@
 package com.baarish.assistant
 
 import android.Manifest
-import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,7 +10,6 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.provider.AlarmClock
-import android.provider.MediaStore
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -75,12 +73,12 @@ class PhoneTools(private val context: Context) {
       add(t("set_timer", "Set timer in seconds.", listOf("seconds" to "Seconds", "label" to "Label"), listOf("seconds"), mapOf("seconds" to "integer")))
       add(t("toggle_flashlight", "Torch on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
       add(t("media_control", "Music play/pause/next/prev.", listOf("action" to "Action"), listOf("action")))
-      add(t("neptune_music", "Open or play song/music in NepTune.", listOf("action" to "open, play, pause, next, previous, stop", "query" to "Song/artist/playlist"), listOf("action")))
+      add(t("neptune_music", "Open/play/control music in NepTune.", listOf("action" to "open, play, pause, next, previous, stop, shuffle, repeat, like, playlists", "query" to "Song/artist/playlist"), listOf("action")))
       add(t("open_app", "Open installed app.", listOf("app_name" to "App name"), listOf("app_name")))
-      add(t("open_youtube", "Open YouTube search.", listOf("query" to "Query"), listOf("query")))
+      add(t("open_youtube", "Play/search/control YouTube.", listOf("query" to "Query", "action" to "play, search, pause, resume, next, skip_ad, like"), emptyList()))
       add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
       add(t("tap_id", "Click item [number].", listOf("id" to "ID"), listOf("id"), mapOf("id" to "integer")))
-      add(t("tap_element", "Tap item by text.", listOf("text" to "Text"), listOf("text")))
+      add(t("tap_element", "Tap item by text (auto-scrolls).", listOf("text" to "Text"), listOf("text")))
       add(t("tap_coordinates", "Tap/hold/double tap at %.", listOf("x_percent" to "X", "y_percent" to "Y", "long_press" to "Hold", "double_tap" to "Double"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
       add(t("swipe_screen", "Swipe up/down/left/right.", listOf("direction" to "Dir"), listOf("direction")))
       add(t("type_text", "Type into input box.", listOf("text" to "Text", "field_hint" to "Hint", "submit" to "Enter"), listOf("text"), mapOf("submit" to "boolean")))
@@ -98,7 +96,7 @@ class PhoneTools(private val context: Context) {
     if (hasAny("whatsapp", "wa ", "status", "video call", "message", "text ")) picked += listOf("whatsapp_message", "whatsapp_call", "whatsapp_view_status", "search_contacts")
     if (hasAny("wifi", "wi-fi", "bluetooth", "bt", "torch", "flash", "brightness", "volume", "sound", "silent", "vibrate", "ringer", "dnd", "disturb", "hotspot", "airplane", "aeroplane", "flight", "lock", "timeout", "sleep", "battery", "notification", "status")) picked += listOf("toggle_wifi", "bluetooth_control", "toggle_flashlight", "adjust_brightness", "adjust_volume", "set_ringer_mode", "toggle_dnd", "toggle_hotspot", "toggle_airplane_mode", "lock_screen", "set_phone_screen_timeout", "get_device_status", "read_notifications")
     if (hasAny("alarm", "timer", "remind", "reminder", "calendar", "event", "meeting", "schedule", "time", "date", "today", "tomorrow", "wake")) picked += listOf("set_alarm", "set_timer", "set_reminder", "calendar_manage", "get_device_status")
-    if (hasAny("music", "song", "neptune", "nep tune", "play", "pause", "next", "prev", "previous", "track", "youtube", "yt", "video")) picked += listOf("neptune_music", "media_control", "open_youtube", "open_app")
+    if (hasAny("music", "song", "neptune", "nep tune", "play", "pause", "next", "prev", "previous", "track", "youtube", "yt", "video", "skip", "ad", "shuffle", "repeat")) picked += listOf("neptune_music", "media_control", "open_youtube", "open_app")
     if (hasAny("map", "maps", "navigate", "navigation", "directions", "route", "near me", "nearby", "distance")) picked += listOf("maps_search")
     if (hasAny("mail", "email", "gmail", "inbox", "spam", "note", "notes", "linkedin", "linkdin", "post", "math", "calculate", "plus", "minus", "multiply", "divide", "delete", "file")) picked += listOf("manage_email", "create_note", "linkedin_assistant", "calculate_math", "delete_file")
     if (hasAny("weather", "temperature", "rain", "forecast", "search", "google", "who is", "what is", "news", "price", "score", "remember", "my name", "fact")) picked += listOf("get_weather", "web_search", "save_memory")
@@ -175,17 +173,12 @@ class PhoneTools(private val context: Context) {
         } catch (_: Exception) { "Could not toggle flashlight." }
       }
       "media_control" -> dispatchMediaKey(args.optString("action", "play"))
-      "neptune_music" -> handleNepTune(args.optString("action", "open"), args.optString("query", ""))
+      "neptune_music" -> AppAgentTools.neptunePro(context, args.optString("action", "open"), args.optString("query", ""))
       "open_app" -> ContactTools.launchApp(context, args.optString("app_name"))
-      "open_youtube" -> {
-        val q = args.optString("query")
-        val yt = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).apply { setPackage("com.google.android.youtube") }
-        ContactTools.safeStart(context, if (context.packageManager.resolveActivity(yt, 0) != null) yt else Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")))
-        try { Thread.sleep(1000) } catch (_: Exception) {}; "Opened YouTube search for '$q'."
-      }
+      "open_youtube" -> AppAgentTools.youtubePro(context, args.optString("action", "play"), args.optString("query", ""))
       "read_screen" -> acc?.readScreenSummary() ?: "Screen Control is OFF."
       "tap_id" -> if (acc?.tapById(args.optInt("id", -1)) == true) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped." } else "Item not found."
-      "tap_element" -> if (acc?.tapByText(args.optString("text")) == true) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped." } else "Not found."
+      "tap_element" -> if (acc?.scrollAndTap(args.optString("text"), 2) == true) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped." } else "Not found."
       "tap_coordinates" -> if (acc?.tapPercent(args.optDouble("x_percent", 50.0).toFloat(), args.optDouble("y_percent", 50.0).toFloat(), args.optBoolean("long_press", false), args.optBoolean("double_tap", false)) == true) { try { Thread.sleep(700) } catch (_: Exception) {}; "Done." } else "Touch failed."
       "swipe_screen" -> if (acc?.swipeGesture(args.optString("direction", "up")) == true) { try { Thread.sleep(600) } catch (_: Exception) {}; "Swiped." } else "Swipe failed."
       "type_text" -> if (acc?.typeText(args.optString("text"), args.optString("field_hint", ""), args.optBoolean("submit", false)) == true) "Typed." else "No input field."
@@ -195,6 +188,7 @@ class PhoneTools(private val context: Context) {
       else -> "Unknown tool."
     }
   }
+
   private fun dispatchMediaKey(action: String): String {
     val act = action.trim().lowercase()
     val code = when (act) {
@@ -217,41 +211,6 @@ class PhoneTools(private val context: Context) {
       else -> "Done."
     }
   }
-
-  private fun findNepTunePackage(): String? {
-    val pm = context.packageManager
-    val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-    return apps.firstOrNull {
-      val l = it.loadLabel(pm).toString().lowercase(); val p = it.activityInfo.packageName.lowercase()
-      l.contains("neptune") || p.contains("neptune")
-    }?.activityInfo?.packageName
-  }
-
-  private fun handleNepTune(action: String, query: String): String {
-    val act = action.trim().lowercase(); val q = query.trim()
-    if (act in listOf("pause", "next", "skip", "previous", "prev", "stop")) return dispatchMediaKey(act)
-    val nepPkg = findNepTunePackage()
-    if (q.isNotEmpty()) {
-      val si = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
-        putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*"); putExtra(SearchManager.QUERY, q)
-        if (nepPkg != null) setPackage(nepPkg)
-      }
-      if (context.packageManager.resolveActivity(si, 0) != null) {
-        ContactTools.safeStart(context, si); try { Thread.sleep(800) } catch (_: Exception) {}
-        return "Playing '$q' on NepTune."
-      }
-    }
-    if (nepPkg != null) {
-      val opened = ContactTools.launchApp(context, "neptune")
-      if (act == "play") {
-        try { Thread.sleep(500) } catch (_: Exception) {}; dispatchMediaKey("play")
-        return if (q.isEmpty()) "Opened NepTune and started playback." else "Opened NepTune for '$q'."
-      }
-      return opened
-    }
-    return if (act == "play") dispatchMediaKey("play") else "NepTune app not found."
-  }
-
   fun tryDirectFallback(rawText: String): String? {
     val cleanRaw = rawText.trim()
     val q = cleanRaw.lowercase().replace(Regex("\\s+"), " ").replace(" my ", " ").replace(" the ", " ").replace("linkdin", "linkedin").replace("nep tune", "neptune").trim()
@@ -292,13 +251,14 @@ class PhoneTools(private val context: Context) {
     }
     if (q.contains("neptune")) {
       val pm = Regex("play (.+?) (?:on|in) neptune").find(q)
-      if (pm != null) return handleNepTune("play", pm.groupValues[1])
-      return handleNepTune(if (q.contains("play")) "play" else "open", "")
+      if (pm != null) return AppAgentTools.neptunePro(context, "play", pm.groupValues[1])
+      return AppAgentTools.neptunePro(context, if (q.contains("play")) "play" else "open", "")
     }
-    if (q in listOf("play music", "play song", "resume music")) return handleNepTune("play", "")
+    if (q in listOf("play music", "play song", "resume music")) return dispatchMediaKey("play")
     if (q in listOf("pause music", "pause song", "stop music", "stop song")) return dispatchMediaKey(if (q.contains("stop")) "stop" else "pause")
     if (q in listOf("next song", "next track", "skip song", "skip track")) return dispatchMediaKey("next")
     if (q in listOf("previous song", "prev song", "previous track")) return dispatchMediaKey("previous")
+    if (q in listOf("skip ad", "skip youtube ad", "skip the ad")) return AppAgentTools.youtubePro(context, "skip_ad", "")
     if ((q.startsWith("call ") || q.startsWith("dial ")) && rawDigits.length >= 3 && q.none { it.isLetter() && it !in listOf('c', 'a', 'l', 'd', 'i', 'o', 'n', 's', 'p', 'e', 'k', 'r') }) {
       return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", rawDigits).put("speakerphone", q.contains("speaker")))
     }
@@ -319,9 +279,13 @@ class PhoneTools(private val context: Context) {
       val expr = q.removePrefix("calculate ").removePrefix("what is ").trim()
       if (expr.matches(Regex("[0-9.+\\-*/()\\s]+")) && expr.any { it in "+-*/" }) return OfficeTools.evaluateMath(expr)
     }
+    Regex("^(?:play )?(.+?) on youtube$").find(q)?.let { m ->
+      val ytQuery = m.groupValues[1].removePrefix("search ").trim()
+      if (ytQuery.isNotEmpty()) return AppAgentTools.youtubePro(context, "play", ytQuery)
+    }
     Regex("^(?:search )?youtube (?:for )?(.+)$").find(q)?.let { m ->
       val ytQuery = m.groupValues[1].trim()
-      if (ytQuery.isNotEmpty()) return execute("open_youtube", JSONObject().put("query", ytQuery), "", "")
+      if (ytQuery.isNotEmpty()) return AppAgentTools.youtubePro(context, "search", ytQuery)
     }
     if (q.startsWith("open ") || q.startsWith("launch ")) {
       val targetApp = q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim()
@@ -336,3 +300,5 @@ class PhoneTools(private val context: Context) {
     return null
   }
 }
+    
+  
