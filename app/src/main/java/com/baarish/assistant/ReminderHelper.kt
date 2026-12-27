@@ -29,27 +29,17 @@ object ReminderHelper {
         val pi = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-            } else {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-            }
-        } catch (_: Exception) {
-            am.set(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-        }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+        } catch (_: Exception) { am.set(AlarmManager.RTC_WAKEUP, triggerMs, pi) }
         val nice = SimpleDateFormat("hh:mm a, dd MMM", Locale.getDefault()).format(Date(triggerMs))
-        val desc = when (taskType.lowercase()) {
-            "call" -> "call $target"
-            "message" -> "message $target"
-            else -> label.ifBlank { target }
-        }
+        val desc = when (taskType.lowercase()) { "call" -> "call $target"; "message" -> "message $target"; else -> label.ifBlank { target } }
         return "Reminder set to $desc at $nice."
     }
 
     private fun computeTime(delayMins: Int, atTime: String): Long? {
         if (delayMins > 0) return System.currentTimeMillis() + delayMins * 60000L
-        val s = atTime.trim()
-        if (s.isEmpty()) return null
+        val s = atTime.trim(); if (s.isEmpty()) return null
         for (fmt in listOf("yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm")) {
             try { return SimpleDateFormat(fmt, Locale.US).parse(s)?.time } catch (_: Exception) {}
         }
@@ -67,7 +57,6 @@ object ReminderHelper {
         return null
     }
 
-    // ===== SPEED DIAL STORAGE =====
     fun saveSpeedDial(context: Context, slotOrName: String, number: String) {
         val key = slotOrName.trim().ifBlank { return }
         val cleanNum = number.replace(Regex("[^0-9+*#]"), "")
@@ -82,24 +71,28 @@ object ReminderHelper {
     fun getSpeedDialJson(context: Context): String {
         val all = context.getSharedPreferences("baarish_speed_dial", Context.MODE_PRIVATE).all
         val arr = JSONArray()
-        all.entries.sortedBy { it.key.lowercase() }.forEach {
-            arr.put(JSONObject().put("name", it.key).put("number", it.value.toString()))
-        }
+        all.entries.sortedBy { it.key.lowercase() }.forEach { arr.put(JSONObject().put("name", it.key).put("number", it.value.toString())) }
         return arr.toString()
     }
 
     fun callSpeedDial(context: Context, query: String): String {
         val all = context.getSharedPreferences("baarish_speed_dial", Context.MODE_PRIVATE).all
         if (all.isEmpty()) return "No speed dial numbers saved yet. Add them in Settings -> Speed Dial!"
-        val q = query.trim().lowercase().removePrefix("speed dial").trim()
+        var q = query.trim().lowercase()
+        if (q.contains("speed dial")) q = q.substringAfter("speed dial")
+        q = q.replace(Regex("\\b(call|to|number|slot|my|the|please|on|speaker|loudspeaker)\\b"), " ").trim(' ', '.', '?', '!')
+        val wordNums = mapOf("one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5", "six" to "6", "seven" to "7", "eight" to "8", "nine" to "9", "zero" to "0")
+        q = wordNums[q] ?: q
+
         if (q.isEmpty()) {
             val list = all.entries.joinToString(", ") { "${it.key} (${it.value})" }
-            return "Your speed dials are: $list. Tell me which one to call!"
+            return "Your speed dials are: $list. Which one should I call?"
         }
         val match = all.entries.firstOrNull { it.key.lowercase() == q }
-            ?: all.entries.firstOrNull { it.key.lowercase().contains(q) }
-            ?: return "No speed dial found for '$query'. Saved: ${all.keys.joinToString(", ")}."
-        return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", match.value.toString()))
+            ?: all.entries.firstOrNull { it.key.lowercase().contains(q) || q.contains(it.key.lowercase()) }
+            ?: return "No speed dial found for '$q'. Saved: ${all.keys.joinToString(", ")}."
+        val spk = query.lowercase().contains("speaker") || query.lowercase().contains("loudspeaker")
+        return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", match.value.toString()).put("speakerphone", spk))
     }
 }
 
@@ -120,16 +113,12 @@ class ReminderReceiver : BroadcastReceiver() {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("rem_ch", "Baarish Reminders", NotificationManager.IMPORTANCE_HIGH))
         val notif = NotificationCompat.Builder(context, "rem_ch")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Baarish Reminder")
-            .setContentText(prompt)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setAutoCancel(true).build()
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("Baarish Reminder")
+            .setContentText(prompt).setPriority(NotificationCompat.PRIORITY_MAX).setAutoCancel(true).build()
         nm.notify(id, notif)
 
         val svc = Intent(context, BaarishService::class.java).apply {
-            action = BaarishService.ACTION_REMINDER
-            putExtra("reminder_prompt", prompt)
+            action = BaarishService.ACTION_REMINDER; putExtra("reminder_prompt", prompt)
         }
         try { ContextCompat.startForegroundService(context, svc) } catch (_: Exception) {}
     }
