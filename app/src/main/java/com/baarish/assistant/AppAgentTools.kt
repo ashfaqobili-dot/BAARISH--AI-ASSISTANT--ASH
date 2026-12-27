@@ -14,7 +14,7 @@ object AppAgentTools {
     val acc = BaarishAccessibilityService.instance
     val act = action.lowercase().trim()
 
-    if (act == "pause" || act == "resume") {
+    if (act == "pause" || act == "resume" || (act == "play" && query.isBlank())) {
       val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
       am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
       am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
@@ -26,12 +26,13 @@ object AppAgentTools {
       am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT))
       return "Skipped to next video."
     }
-    if (act == "skip_ad" && acc != null) {
-      if (acc.tapByText("Skip")) return "Skipped YouTube ad."
-      return "No skip ad button visible right now."
+    if (act == "skip_ad") {
+      if (acc == null) return "Enable Finger Control in Settings to skip ads."
+      return if (acc.tapByText("Skip")) "Skipped YouTube ad." else "No skip ad button visible right now."
     }
-    if (act == "like" && acc != null) {
-      if (acc.tapByText("like this video") || acc.tapByText("Like")) return "Liked the video."
+    if (act == "like") {
+      if (acc == null) return "Enable Finger Control in Settings to like videos."
+      return if (acc.tapByText("like this video") || acc.tapByText("Like")) "Liked the video." else "Like button not visible."
     }
 
     if (query.isBlank()) return ContactTools.launchApp(context, "youtube")
@@ -173,4 +174,3 @@ object AppAgentTools {
     }
   }
 }
-  
