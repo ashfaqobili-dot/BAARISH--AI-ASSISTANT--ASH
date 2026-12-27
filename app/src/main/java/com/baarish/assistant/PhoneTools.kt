@@ -1,6 +1,7 @@
 package com.baarish.assistant
 
 import android.Manifest
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,6 +11,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.provider.AlarmClock
+import android.provider.MediaStore
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -19,72 +21,91 @@ import java.util.Date
 import java.util.Locale
 
 class PhoneTools(private val context: Context) {
-
   val brain = MemoryBrain(context)
 
-  fun buildToolSpecs(openAi: Boolean): JSONArray {
-    fun t(name: String, desc: String, props: List<Pair<String, String>>, req: List<String>, types: Map<String, String> = emptyMap()): JSONObject {
+  fun buildToolSpecs(openAi: Boolean, userQuery: String = ""): JSONArray {
+    val allowed = selectRelevantTools(userQuery)
+    fun t(name: String, desc: String, props: List<Pair<String, String>>, req: List<String>, types: Map<String, String> = emptyMap()): JSONObject? {
+      if (allowed != null && name !in allowed) return null
       val po = JSONObject()
       props.forEach { (k, d) ->
         val rt = types[k] ?: "string"
         po.put(k, JSONObject().put("type", if (openAi) rt.lowercase() else rt.uppercase()).put("description", d))
       }
-      val fn = JSONObject().put("name", name).put("description", desc).put("parameters", JSONObject()
-        .put("type", if (openAi) "object" else "OBJECT").put("properties", po).put("required", JSONArray(req)))
+      val fn = JSONObject().put("name", name).put("description", desc).put("parameters", JSONObject().put("type", if (openAi) "object" else "OBJECT").put("properties", po).put("required", JSONArray(req)))
       return if (openAi) JSONObject().put("type", "function").put("function", fn) else fn
     }
     return JSONArray().apply {
-      put(t("toggle_wifi", "Wi-Fi on/off, list networks, or connect.", listOf("action" to "on, off, or connect", "network_name" to "Wi-Fi name", "password" to "Password"), listOf("action")))
-      put(t("emergency_call", "Dial 100, 108, or 112.", listOf("number" to "100, 108, or 112", "speakerphone" to "Speaker"), listOf("number"), mapOf("speakerphone" to "boolean")))
-      put(t("speed_dial", "Call speed dial slot/name.", listOf("query" to "Slot/name or empty"), emptyList()))
-      put(t("set_reminder", "Set call/message/task reminder.", listOf("task_type" to "call, message, or task", "target" to "Person/task", "message_text" to "Msg", "label" to "Label", "delay_minutes" to "Mins", "at_time" to "HH:mm or YYYY-MM-DD HH:mm"), listOf("task_type", "target"), mapOf("delay_minutes" to "integer")))
-      put(t("maps_search", "Search Google Maps or navigate.", listOf("query" to "Search", "navigate" to "Directions"), listOf("query"), mapOf("navigate" to "boolean")))
-      put(t("delete_file", "Delete file by name.", listOf("file_name" to "Filename"), listOf("file_name")))
-      put(t("set_phone_screen_timeout", "Screen sleep timeout in mins.", listOf("minutes" to "1, 2, 5, or 10"), listOf("minutes"), mapOf("minutes" to "integer")))
-      put(t("linkedin_assistant", "LinkedIn open/read/post.", listOf("action" to "open, notifications, messages, draft, post", "post_text" to "Post text"), listOf("action")))
-      put(t("create_note", "Fix grammar and save note.", listOf("title" to "Title", "content" to "Note"), listOf("content")))
-      put(t("calculate_math", "Evaluate math expression.", listOf("expression" to "Expression"), listOf("expression")))
-      put(t("record_call", "Start/stop call recording.", listOf("start" to "true/false"), listOf("start"), mapOf("start" to "boolean")))
-      put(t("manage_email", "Read/search/write/send Gmail.", listOf("action" to "inbox, spam, search, write, draft, send", "query" to "Query", "to_email" to "To", "subject" to "Sub", "body" to "Body"), listOf("action")))
-      put(t("calendar_manage", "List/add/edit/delete Calendar events.", listOf("action" to "list, add, edit, delete", "title" to "Title", "start_datetime" to "YYYY-MM-DD HH:mm", "duration_mins" to "Mins", "location" to "Place", "target_event" to "ID/Title", "days_ahead" to "Days"), listOf("action"), mapOf("duration_mins" to "integer", "days_ahead" to "integer")))
-      put(t("adjust_brightness", "Adjust brightness.", listOf("direction" to "increase/decrease", "percent" to "10"), listOf("direction"), mapOf("percent" to "integer")))
-      put(t("adjust_volume", "Adjust volume.", listOf("direction" to "increase/decrease", "steps" to "5", "stream" to "media, ring, alarm, call"), listOf("direction"), mapOf("steps" to "integer")))
-      put(t("set_ringer_mode", "Set ringer mode.", listOf("mode" to "vibrate, silent, sound"), listOf("mode")))
-      put(t("bluetooth_control", "Bluetooth on/off/connect.", listOf("action" to "on, off, connect", "device_name" to "Device"), listOf("action")))
-      put(t("toggle_dnd", "Do Not Disturb on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
-      put(t("lock_screen", "Lock phone screen.", emptyList(), emptyList()))
-      put(t("read_notifications", "Read current notifications.", emptyList(), emptyList()))
-      put(t("whatsapp_call", "WhatsApp call.", listOf("contact_name" to "Name", "video_call" to "Video", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("video_call" to "boolean", "speakerphone" to "boolean")))
-      put(t("whatsapp_message", "Send WhatsApp message.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
-      put(t("whatsapp_view_status", "Open WhatsApp status.", listOf("contact_name" to "Name", "like_status" to "Like", "reply_text" to "Reply"), emptyList(), mapOf("like_status" to "boolean")))
-      put(t("save_contact", "Save new contact.", listOf("name" to "Name", "phone_number" to "Number"), listOf("name", "phone_number")))
-      put(t("search_contacts", "Search saved contacts.", listOf("query" to "Name"), listOf("query")))
-      put(t("make_call", "SIM phone call.", listOf("contact_name" to "Name/digits", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
-      put(t("send_sms", "Send SMS.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
-      put(t("dial_number", "Open dial pad or call digits.", listOf("phone_number" to "Digits", "call_now" to "Call"), listOf("phone_number"), mapOf("call_now" to "boolean")))
-      put(t("toggle_airplane_mode", "Airplane Mode on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
-      put(t("toggle_hotspot", "Hotspot on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
-      put(t("save_memory", "Remember personal fact.", listOf("key" to "Label", "value" to "Fact"), listOf("key", "value")))
-      put(t("web_search", "Search live web.", listOf("query" to "Query"), listOf("query")))
-      put(t("get_weather", "Live weather for city.", listOf("city" to "City"), listOf("city")))
-      put(t("get_device_status", "Current time, date, battery.", emptyList(), emptyList()))
-      put(t("set_alarm", "Set alarm.", listOf("hour" to "0-23", "minute" to "0-59", "label" to "Label"), listOf("hour", "minute"), mapOf("hour" to "integer", "minute" to "integer")))
-      put(t("set_timer", "Set timer in seconds.", listOf("seconds" to "Seconds", "label" to "Label"), listOf("seconds"), mapOf("seconds" to "integer")))
-      put(t("toggle_flashlight", "Torch on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
-      put(t("media_control", "Music play/pause/next/prev.", listOf("action" to "Action"), listOf("action")))
-      put(t("open_app", "Open installed app.", listOf("app_name" to "App name"), listOf("app_name")))
-      put(t("open_youtube", "Open YouTube search.", listOf("query" to "Query"), listOf("query")))
-      put(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
-      put(t("tap_id", "Click item [number].", listOf("id" to "ID"), listOf("id"), mapOf("id" to "integer")))
-      put(t("tap_element", "Tap item by text.", listOf("text" to "Text"), listOf("text")))
-      put(t("tap_coordinates", "Tap/hold/double tap at %.", listOf("x_percent" to "X", "y_percent" to "Y", "long_press" to "Hold", "double_tap" to "Double"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
-      put(t("swipe_screen", "Swipe up/down/left/right.", listOf("direction" to "Dir"), listOf("direction")))
-      put(t("type_text", "Type into input box.", listOf("text" to "Text", "field_hint" to "Hint", "submit" to "Enter"), listOf("text"), mapOf("submit" to "boolean")))
-      put(t("scroll_screen", "Scroll up or down.", listOf("direction" to "Dir"), listOf("direction")))
-      put(t("press_navigation", "back/home/recents/notifications/quick_settings/screenshot.", listOf("action" to "Action"), listOf("action")))
+      fun add(obj: JSONObject?) { if (obj != null) put(obj) }
+      add(t("toggle_wifi", "Wi-Fi on/off, list networks, or connect.", listOf("action" to "on, off, or connect", "network_name" to "Wi-Fi name", "password" to "Password"), listOf("action")))
+      add(t("emergency_call", "Dial 100, 108, or 112.", listOf("number" to "100, 108, or 112", "speakerphone" to "Speaker"), listOf("number"), mapOf("speakerphone" to "boolean")))
+      add(t("speed_dial", "Call speed dial slot/name.", listOf("query" to "Slot/name or empty"), emptyList()))
+      add(t("set_reminder", "Set call/message/task reminder.", listOf("task_type" to "call, message, or task", "target" to "Person/task", "message_text" to "Msg", "label" to "Label", "delay_minutes" to "Mins", "at_time" to "HH:mm or YYYY-MM-DD HH:mm"), listOf("task_type", "target"), mapOf("delay_minutes" to "integer")))
+      add(t("maps_search", "Search Google Maps or navigate.", listOf("query" to "Search", "navigate" to "Directions"), listOf("query"), mapOf("navigate" to "boolean")))
+      add(t("delete_file", "Delete file by name.", listOf("file_name" to "Filename"), listOf("file_name")))
+      add(t("set_phone_screen_timeout", "Screen sleep timeout in mins.", listOf("minutes" to "1, 2, 5, or 10"), listOf("minutes"), mapOf("minutes" to "integer")))
+      add(t("linkedin_assistant", "LinkedIn open/read/post.", listOf("action" to "open, notifications, messages, draft, post", "post_text" to "Post text"), listOf("action")))
+      add(t("create_note", "Fix grammar and save note.", listOf("title" to "Title", "content" to "Note"), listOf("content")))
+      add(t("calculate_math", "Evaluate math expression.", listOf("expression" to "Expression"), listOf("expression")))
+      add(t("record_call", "Start/stop call recording.", listOf("start" to "true/false"), listOf("start"), mapOf("start" to "boolean")))
+      add(t("manage_email", "Read/search/write/send Gmail.", listOf("action" to "inbox, spam, search, write, draft, send", "query" to "Query", "to_email" to "To", "subject" to "Sub", "body" to "Body"), listOf("action")))
+      add(t("calendar_manage", "List/add/edit/delete Calendar events.", listOf("action" to "list, add, edit, delete", "title" to "Title", "start_datetime" to "YYYY-MM-DD HH:mm", "duration_mins" to "Mins", "location" to "Place", "target_event" to "ID/Title", "days_ahead" to "Days"), listOf("action"), mapOf("duration_mins" to "integer", "days_ahead" to "integer")))
+      add(t("adjust_brightness", "Adjust brightness.", listOf("direction" to "increase/decrease", "percent" to "10"), listOf("direction"), mapOf("percent" to "integer")))
+      add(t("adjust_volume", "Adjust volume.", listOf("direction" to "increase/decrease", "steps" to "5", "stream" to "media, ring, alarm, call"), listOf("direction"), mapOf("steps" to "integer")))
+      add(t("set_ringer_mode", "Set ringer mode.", listOf("mode" to "vibrate, silent, sound"), listOf("mode")))
+      add(t("bluetooth_control", "Bluetooth on/off/connect.", listOf("action" to "on, off, connect", "device_name" to "Device"), listOf("action")))
+      add(t("toggle_dnd", "Do Not Disturb on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+      add(t("lock_screen", "Lock phone screen.", emptyList(), emptyList()))
+      add(t("read_notifications", "Read current notifications.", emptyList(), emptyList()))
+      add(t("whatsapp_call", "WhatsApp call.", listOf("contact_name" to "Name", "video_call" to "Video", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("video_call" to "boolean", "speakerphone" to "boolean")))
+      add(t("whatsapp_message", "Send WhatsApp message.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
+      add(t("whatsapp_view_status", "Open WhatsApp status.", listOf("contact_name" to "Name", "like_status" to "Like", "reply_text" to "Reply"), emptyList(), mapOf("like_status" to "boolean")))
+      add(t("save_contact", "Save new contact.", listOf("name" to "Name", "phone_number" to "Number"), listOf("name", "phone_number")))
+      add(t("search_contacts", "Search saved contacts.", listOf("query" to "Name"), listOf("query")))
+      add(t("make_call", "SIM phone call.", listOf("contact_name" to "Name/digits", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
+      add(t("send_sms", "Send SMS.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
+      add(t("dial_number", "Open dial pad or call digits.", listOf("phone_number" to "Digits", "call_now" to "Call"), listOf("phone_number"), mapOf("call_now" to "boolean")))
+      add(t("toggle_airplane_mode", "Airplane Mode on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+      add(t("toggle_hotspot", "Hotspot on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+      add(t("save_memory", "Remember personal fact.", listOf("key" to "Label", "value" to "Fact"), listOf("key", "value")))
+      add(t("web_search", "Search live web.", listOf("query" to "Query"), listOf("query")))
+      add(t("get_weather", "Live weather for city.", listOf("city" to "City"), listOf("city")))
+      add(t("get_device_status", "Current time, date, battery.", emptyList(), emptyList()))
+      add(t("set_alarm", "Set alarm.", listOf("hour" to "0-23", "minute" to "0-59", "label" to "Label"), listOf("hour", "minute"), mapOf("hour" to "integer", "minute" to "integer")))
+      add(t("set_timer", "Set timer in seconds.", listOf("seconds" to "Seconds", "label" to "Label"), listOf("seconds"), mapOf("seconds" to "integer")))
+      add(t("toggle_flashlight", "Torch on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
+      add(t("media_control", "Music play/pause/next/prev.", listOf("action" to "Action"), listOf("action")))
+      add(t("neptune_music", "Open or play song/music in NepTune.", listOf("action" to "open, play, pause, next, previous, stop", "query" to "Song/artist/playlist"), listOf("action")))
+      add(t("open_app", "Open installed app.", listOf("app_name" to "App name"), listOf("app_name")))
+      add(t("open_youtube", "Open YouTube search.", listOf("query" to "Query"), listOf("query")))
+      add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
+      add(t("tap_id", "Click item [number].", listOf("id" to "ID"), listOf("id"), mapOf("id" to "integer")))
+      add(t("tap_element", "Tap item by text.", listOf("text" to "Text"), listOf("text")))
+      add(t("tap_coordinates", "Tap/hold/double tap at %.", listOf("x_percent" to "X", "y_percent" to "Y", "long_press" to "Hold", "double_tap" to "Double"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
+      add(t("swipe_screen", "Swipe up/down/left/right.", listOf("direction" to "Dir"), listOf("direction")))
+      add(t("type_text", "Type into input box.", listOf("text" to "Text", "field_hint" to "Hint", "submit" to "Enter"), listOf("text"), mapOf("submit" to "boolean")))
+      add(t("scroll_screen", "Scroll up or down.", listOf("direction" to "Dir"), listOf("direction")))
+      add(t("press_navigation", "back/home/recents/notifications/quick_settings/screenshot.", listOf("action" to "Action"), listOf("action")))
     }
   }
 
+  private fun selectRelevantTools(rawQuery: String): Set<String>? {
+    val q = rawQuery.trim().lowercase()
+    if (q.isEmpty()) return null
+    val picked = HashSet<String>()
+    fun hasAny(vararg words: String): Boolean = words.any { q.contains(it) }
+    if (hasAny("call", "dial", "phone", "ring", "sim", "speed dial", "emergency", "100", "108", "112", "sms", "text ", "message", "contact", "number", "save ", "record")) picked += listOf("make_call", "speed_dial", "dial_number", "emergency_call", "search_contacts", "save_contact", "send_sms", "record_call")
+    if (hasAny("whatsapp", "wa ", "status", "video call", "message", "text ")) picked += listOf("whatsapp_message", "whatsapp_call", "whatsapp_view_status", "search_contacts")
+    if (hasAny("wifi", "wi-fi", "bluetooth", "bt", "torch", "flash", "brightness", "volume", "sound", "silent", "vibrate", "ringer", "dnd", "disturb", "hotspot", "airplane", "aeroplane", "flight", "lock", "timeout", "sleep", "battery", "notification", "status")) picked += listOf("toggle_wifi", "bluetooth_control", "toggle_flashlight", "adjust_brightness", "adjust_volume", "set_ringer_mode", "toggle_dnd", "toggle_hotspot", "toggle_airplane_mode", "lock_screen", "set_phone_screen_timeout", "get_device_status", "read_notifications")
+    if (hasAny("alarm", "timer", "remind", "reminder", "calendar", "event", "meeting", "schedule", "time", "date", "today", "tomorrow", "wake")) picked += listOf("set_alarm", "set_timer", "set_reminder", "calendar_manage", "get_device_status")
+    if (hasAny("music", "song", "neptune", "nep tune", "play", "pause", "next", "prev", "previous", "track", "youtube", "yt", "video")) picked += listOf("neptune_music", "media_control", "open_youtube", "open_app")
+    if (hasAny("map", "maps", "navigate", "navigation", "directions", "route", "near me", "nearby", "distance")) picked += listOf("maps_search")
+    if (hasAny("mail", "email", "gmail", "inbox", "spam", "note", "notes", "linkedin", "linkdin", "post", "math", "calculate", "plus", "minus", "multiply", "divide", "delete", "file")) picked += listOf("manage_email", "create_note", "linkedin_assistant", "calculate_math", "delete_file")
+    if (hasAny("weather", "temperature", "rain", "forecast", "search", "google", "who is", "what is", "news", "price", "score", "remember", "my name", "fact")) picked += listOf("get_weather", "web_search", "save_memory")
+    if (hasAny("open", "launch", "start", "app")) picked += listOf("open_app", "open_youtube", "neptune_music")
+    if (hasAny("screen", "tap", "click", "press", "swipe", "scroll", "type", "enter", "back", "home", "recent", "screenshot", "quick settings", "read")) picked += listOf("read_screen", "tap_id", "tap_element", "tap_coordinates", "swipe_screen", "type_text", "scroll_screen", "press_navigation")
+    return if (picked.isEmpty()) null else picked
+  }
   fun execute(name: String, args: JSONObject, provider: String, apiKey: String): String {
     brain.recordHabit(name)
     val acc = BaarishAccessibilityService.instance
@@ -153,11 +174,8 @@ class PhoneTools(private val context: Context) {
           cm.setTorchMode(id, on); if (on) "Flashlight on." else "Flashlight off."
         } catch (_: Exception) { "Could not toggle flashlight." }
       }
-      "media_control" -> {
-        val code = when (args.optString("action").lowercase()) { "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS; "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE; else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE }
-        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)); "Done."
-      }
+      "media_control" -> dispatchMediaKey(args.optString("action", "play"))
+      "neptune_music" -> handleNepTune(args.optString("action", "open"), args.optString("query", ""))
       "open_app" -> ContactTools.launchApp(context, args.optString("app_name"))
       "open_youtube" -> {
         val q = args.optString("query")
@@ -177,17 +195,144 @@ class PhoneTools(private val context: Context) {
       else -> "Unknown tool."
     }
   }
+  private fun dispatchMediaKey(action: String): String {
+    val act = action.trim().lowercase()
+    val code = when (act) {
+      "next", "skip" -> KeyEvent.KEYCODE_MEDIA_NEXT
+      "previous", "prev", "back" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+      "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+      "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
+      "play" -> KeyEvent.KEYCODE_MEDIA_PLAY
+      else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+    }
+    val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    return when (act) {
+      "next", "skip" -> "Skipped to next track."
+      "previous", "prev", "back" -> "Playing previous track."
+      "pause" -> "Music paused."
+      "stop" -> "Music stopped."
+      "play" -> "Playing music."
+      else -> "Done."
+    }
+  }
+
+  private fun findNepTunePackage(): String? {
+    val pm = context.packageManager
+    val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+    return apps.firstOrNull {
+      val l = it.loadLabel(pm).toString().lowercase(); val p = it.activityInfo.packageName.lowercase()
+      l.contains("neptune") || p.contains("neptune")
+    }?.activityInfo?.packageName
+  }
+
+  private fun handleNepTune(action: String, query: String): String {
+    val act = action.trim().lowercase(); val q = query.trim()
+    if (act in listOf("pause", "next", "skip", "previous", "prev", "stop")) return dispatchMediaKey(act)
+    val nepPkg = findNepTunePackage()
+    if (q.isNotEmpty()) {
+      val si = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+        putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*"); putExtra(SearchManager.QUERY, q)
+        if (nepPkg != null) setPackage(nepPkg)
+      }
+      if (context.packageManager.resolveActivity(si, 0) != null) {
+        ContactTools.safeStart(context, si); try { Thread.sleep(800) } catch (_: Exception) {}
+        return "Playing '$q' on NepTune."
+      }
+    }
+    if (nepPkg != null) {
+      val opened = ContactTools.launchApp(context, "neptune")
+      if (act == "play") {
+        try { Thread.sleep(500) } catch (_: Exception) {}; dispatchMediaKey("play")
+        return if (q.isEmpty()) "Opened NepTune and started playback." else "Opened NepTune for '$q'."
+      }
+      return opened
+    }
+    return if (act == "play") dispatchMediaKey("play") else "NepTune app not found."
+  }
 
   fun tryDirectFallback(rawText: String): String? {
-    val q = rawText.trim().lowercase().replace(" my ", " ").replace(" the ", " ").replace("linkdin", "linkedin")
-    val rawDigits = rawText.replace(Regex("[^0-9]"), "")
+    val cleanRaw = rawText.trim()
+    val q = cleanRaw.lowercase().replace(Regex("\\s+"), " ").replace(" my ", " ").replace(" the ", " ").replace("linkdin", "linkedin").replace("nep tune", "neptune").trim()
+    if (q.isEmpty()) return null
+    val rawDigits = cleanRaw.replace(Regex("[^0-9]"), "")
+    val turnOff = q.contains("off") || q.contains("disable") || q.contains("stop") || q.contains("close")
+
     if (q.contains("speed dial")) return ReminderHelper.callSpeedDial(context, q)
-    if (q.contains("brightness")) return SystemTools.adjustBrightness(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 10)
-    if (q.contains("volume")) return SystemTools.adjustVolume(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", 5, "media")
-    if (q.contains("hotspot")) return SystemTools.toggleHotspot(context, !(q.contains("off") || q.contains("disable")))
-    if (q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode")) return SystemTools.toggleAirplaneMode(context, !(q.contains("off") || q.contains("disable")))
-    if ((q.startsWith("call ") || q.startsWith("dial ")) && rawDigits.length >= 3) return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", rawDigits))
-    if (q.startsWith("open ") || q.startsWith("launch ")) return ContactTools.launchApp(context, q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim())
+    if (q == "call 100" || q == "call 108" || q == "call 112" || q.startsWith("emergency ")) {
+      val num = listOf("100", "108", "112").firstOrNull { q.contains(it) } ?: "112"
+      return execute("emergency_call", JSONObject().put("number", num).put("speakerphone", true), "", "")
+    }
+    if (q.contains("wi-fi") || q.contains("wifi")) { if (q.contains("connect")) return null; return SystemTools.wifiControl(context, if (turnOff) "off" else "on", "", "") }
+    if (q.contains("bluetooth")) { if (q.contains("connect ")) return null; return SystemTools.bluetoothControl(context, if (turnOff) "off" else "on", "") }
+    if (q.contains("flashlight") || q.contains("torch")) return execute("toggle_flashlight", JSONObject().put("turn_on", !turnOff), "", "")
+    if (q.contains("do not disturb") || q == "dnd on" || q == "dnd off" || q.contains("turn on dnd") || q.contains("turn off dnd")) return SystemTools.toggleDnd(context, !turnOff)
+    if (q.contains("hotspot")) return SystemTools.toggleHotspot(context, !turnOff)
+    if (q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode")) return SystemTools.toggleAirplaneMode(context, !turnOff)
+    if (q == "lock screen" || q == "lock phone") return SystemTools.lockScreen()
+    if (q.contains("silent mode")) return SystemTools.setRingerMode(context, "silent")
+    if (q.contains("vibrate mode")) return SystemTools.setRingerMode(context, "vibrate")
+    if (q.contains("sound mode") || q.contains("ring mode") || q.contains("normal mode")) return SystemTools.setRingerMode(context, "sound")
+    if (q.contains("brightness")) return SystemTools.adjustBrightness(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down") || q.contains("dim") || q.contains("min")) "decrease" else "increase", if (q.contains("max") || q.contains("full") || q.contains("min")) 50 else 10)
+    if (q.contains("volume") || q == "mute" || q == "unmute") return SystemTools.adjustVolume(context, if (q == "mute" || q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", if (q == "mute" || q.contains("max") || q.contains("full")) 15 else 5, "media")
+    if (q in listOf("what time is it", "what's the time", "whats the time", "current time", "tell me time", "time", "what is the date", "today date", "battery", "battery percentage", "battery level")) return execute("get_device_status", JSONObject(), "", "")
+    Regex("(?:set )?timer (?:for )?(\\d+)\\s*(second|seconds|sec|secs|minute|minutes|min|mins)").find(q)?.let { m ->
+      val amt = m.groupValues[1].toIntOrNull() ?: return@let
+      val secs = if (m.groupValues[2].startsWith("min")) amt * 60 else amt
+      return execute("set_timer", JSONObject().put("seconds", secs), "", "")
+    }
+    Regex("(?:set )?alarm (?:for |at )?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(q)?.let { m ->
+      var hr = m.groupValues[1].toIntOrNull() ?: return@let
+      val min = m.groupValues[2].toIntOrNull() ?: 0
+      val ampm = m.groupValues[3]
+      if (ampm == "pm" && hr in 1..11) hr += 12
+      if (ampm == "am" && hr == 12) hr = 0
+      if (hr in 0..23 && min in 0..59) return execute("set_alarm", JSONObject().put("hour", hr).put("minute", min), "", "")
+    }
+    if (q.contains("neptune")) {
+      val pm = Regex("play (.+?) (?:on|in) neptune").find(q)
+      if (pm != null) return handleNepTune("play", pm.groupValues[1])
+      return handleNepTune(if (q.contains("play")) "play" else "open", "")
+    }
+    if (q in listOf("play music", "play song", "resume music")) return handleNepTune("play", "")
+    if (q in listOf("pause music", "pause song", "stop music", "stop song")) return dispatchMediaKey(if (q.contains("stop")) "stop" else "pause")
+    if (q in listOf("next song", "next track", "skip song", "skip track")) return dispatchMediaKey("next")
+    if (q in listOf("previous song", "prev song", "previous track")) return dispatchMediaKey("previous")
+    if ((q.startsWith("call ") || q.startsWith("dial ")) && rawDigits.length >= 3 && q.none { it.isLetter() && it !in listOf('c', 'a', 'l', 'd', 'i', 'o', 'n', 's', 'p', 'e', 'k', 'r') }) {
+      return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", rawDigits).put("speakerphone", q.contains("speaker")))
+    }
+    if (q.startsWith("call ") && !q.contains("whatsapp") && !q.contains("video")) {
+      val spk = q.contains("on speaker") || q.contains("speakerphone")
+      val target = q.removePrefix("call ").replace("on speakerphone", "").replace("on speaker", "").trim()
+      if (target.isNotEmpty() && ContactTools.findMatches(context, target).isNotEmpty()) return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", target).put("speakerphone", spk))
+    }
+    Regex("^(?:send )?whatsapp (?:to )?([a-z0-9 ]+?) (?:saying|that|message) (.+)$").find(q)?.let { m ->
+      val who = m.groupValues[1].trim(); val msg = m.groupValues[2].trim()
+      if (msg.isNotEmpty() && ContactTools.findMatches(context, who).isNotEmpty()) return WhatsAppTools.sendMessage(context, who, msg)
+    }
+    Regex("^(?:send )?sms (?:to )?([a-z0-9 ]+?) (?:saying|that|message) (.+)$").find(q)?.let { m ->
+      val who = m.groupValues[1].trim(); val msg = m.groupValues[2].trim()
+      if (msg.isNotEmpty() && ContactTools.findMatches(context, who).isNotEmpty()) return ContactTools.contactTool(context, "send_sms", JSONObject().put("contact_name", who).put("message", msg))
+    }
+    if (q.startsWith("calculate ") || q.startsWith("what is ")) {
+      val expr = q.removePrefix("calculate ").removePrefix("what is ").trim()
+      if (expr.matches(Regex("[0-9.+\\-*/()\\s]+")) && expr.any { it in "+-*/" }) return OfficeTools.evaluateMath(expr)
+    }
+    Regex("^(?:search )?youtube (?:for )?(.+)$").find(q)?.let { m ->
+      val ytQuery = m.groupValues[1].trim()
+      if (ytQuery.isNotEmpty()) return execute("open_youtube", JSONObject().put("query", ytQuery), "", "")
+    }
+    if (q.startsWith("open ") || q.startsWith("launch ")) {
+      val targetApp = q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim()
+      if (targetApp.isNotEmpty()) return ContactTools.launchApp(context, targetApp)
+    }
+    if (q in listOf("go back", "back")) return execute("press_navigation", JSONObject().put("action", "back"), "", "")
+    if (q in listOf("go home", "home screen")) return execute("press_navigation", JSONObject().put("action", "home"), "", "")
+    if (q in listOf("take screenshot", "screenshot")) return execute("press_navigation", JSONObject().put("action", "screenshot"), "", "")
+    if (q == "read screen") return execute("read_screen", JSONObject(), "", "")
+    if (q == "scroll down") return execute("scroll_screen", JSONObject().put("direction", "down"), "", "")
+    if (q == "scroll up") return execute("scroll_screen", JSONObject().put("direction", "up"), "", "")
     return null
   }
 }
