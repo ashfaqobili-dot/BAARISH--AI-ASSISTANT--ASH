@@ -39,14 +39,14 @@ class PhoneTools(private val context: Context) {
       add(t("emergency_call", "Dial 100, 108, or 112.", listOf("number" to "100, 108, or 112", "speakerphone" to "Speaker"), listOf("number"), mapOf("speakerphone" to "boolean")))
       add(t("speed_dial", "Call speed dial slot/name.", listOf("query" to "Slot/name or empty"), emptyList()))
       add(t("set_reminder", "Set call/message/task reminder.", listOf("task_type" to "call, message, or task", "target" to "Person/task", "message_text" to "Msg", "label" to "Label", "delay_minutes" to "Mins", "at_time" to "HH:mm or YYYY-MM-DD HH:mm"), listOf("task_type", "target"), mapOf("delay_minutes" to "integer")))
-      add(t("maps_search", "Search Google Maps or navigate.", listOf("query" to "Search", "navigate" to "Directions"), listOf("query"), mapOf("navigate" to "boolean")))
+      add(t("maps_search", "Search Google Maps or start navigation.", listOf("query" to "Place/address", "navigate" to "Directions/Start"), listOf("query"), mapOf("navigate" to "boolean")))
       add(t("delete_file", "Delete file by name.", listOf("file_name" to "Filename"), listOf("file_name")))
       add(t("set_phone_screen_timeout", "Screen sleep timeout in mins.", listOf("minutes" to "1, 2, 5, or 10"), listOf("minutes"), mapOf("minutes" to "integer")))
-      add(t("linkedin_assistant", "LinkedIn open/read/post.", listOf("action" to "open, notifications, messages, draft, post", "post_text" to "Post text"), listOf("action")))
+      add(t("linkedin_assistant", "LinkedIn open/read/search/post.", listOf("action" to "open, notifications, messages, search, draft, post", "post_text" to "Post text", "query" to "Search query"), listOf("action")))
       add(t("create_note", "Fix grammar and save note.", listOf("title" to "Title", "content" to "Note"), listOf("content")))
       add(t("calculate_math", "Evaluate math expression.", listOf("expression" to "Expression"), listOf("expression")))
       add(t("record_call", "Start/stop call recording.", listOf("start" to "true/false"), listOf("start"), mapOf("start" to "boolean")))
-      add(t("manage_email", "Read/search/write/send Gmail.", listOf("action" to "inbox, spam, search, write, draft, send", "query" to "Query", "to_email" to "To", "subject" to "Sub", "body" to "Body"), listOf("action")))
+      add(t("manage_email", "Read/unread/reply/search/write/send Gmail.", listOf("action" to "inbox, unread, spam, search, read, reply, write, draft, send", "query" to "Query", "to_email" to "Name/Email", "subject" to "Sub", "body" to "Body"), listOf("action")))
       add(t("calendar_manage", "List/add/edit/delete Calendar events.", listOf("action" to "list, add, edit, delete", "title" to "Title", "start_datetime" to "YYYY-MM-DD HH:mm", "duration_mins" to "Mins", "location" to "Place", "target_event" to "ID/Title", "days_ahead" to "Days"), listOf("action"), mapOf("duration_mins" to "integer", "days_ahead" to "integer")))
       add(t("adjust_brightness", "Adjust brightness.", listOf("direction" to "increase/decrease", "percent" to "10"), listOf("direction"), mapOf("percent" to "integer")))
       add(t("adjust_volume", "Adjust volume.", listOf("direction" to "increase/decrease", "steps" to "5", "stream" to "media, ring, alarm, call"), listOf("direction"), mapOf("steps" to "integer")))
@@ -54,10 +54,17 @@ class PhoneTools(private val context: Context) {
       add(t("bluetooth_control", "Bluetooth on/off/connect.", listOf("action" to "on, off, connect", "device_name" to "Device"), listOf("action")))
       add(t("toggle_dnd", "Do Not Disturb on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
       add(t("lock_screen", "Lock phone screen.", emptyList(), emptyList()))
-      add(t("read_notifications", "Read current notifications.", emptyList(), emptyList()))
-      add(t("whatsapp_call", "WhatsApp call.", listOf("contact_name" to "Name", "video_call" to "Video", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("video_call" to "boolean", "speakerphone" to "boolean")))
+      add(t("read_notifications", "Read and summarize notifications.", emptyList(), emptyList()))
+      add(t("whatsapp_call", "WhatsApp voice/video call.", listOf("contact_name" to "Name", "video_call" to "Video", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("video_call" to "boolean", "speakerphone" to "boolean")))
       add(t("whatsapp_message", "Send WhatsApp message.", listOf("contact_name" to "Name", "message" to "Text"), listOf("contact_name", "message")))
-      add(t("whatsapp_view_status", "Open WhatsApp status.", listOf("contact_name" to "Name", "like_status" to "Like", "reply_text" to "Reply"), emptyList(), mapOf("like_status" to "boolean")))
+      add(t("whatsapp_view_status", "Open, like, or reply to WhatsApp status.", listOf("contact_name" to "Name", "like_status" to "Like", "reply_text" to "Reply"), emptyList(), mapOf("like_status" to "boolean")))
+      add(t("whatsapp_upload_status", "Upload WhatsApp status step-by-step.", listOf("mode" to "ask, text, or media", "content" to "Text or caption", "confirm_post" to "Post now"), listOf("mode"), mapOf("confirm_post" to "boolean")))
+      add(t("whatsapp_read_chats", "Open and summarize WhatsApp group or chat.", listOf("target_chat" to "Group/person or empty"), emptyList()))
+      add(t("whatsapp_unread_digest", "Digest unread WhatsApp chats & missed calls.", listOf("include_calls" to "Include calls"), emptyList(), mapOf("include_calls" to "boolean")))
+      add(t("whatsapp_search_chat", "Search keyword inside a WhatsApp chat.", listOf("contact_name" to "Chat/group", "keyword" to "Keyword"), listOf("contact_name", "keyword")))
+      add(t("whatsapp_send_location", "Send current or live location on WhatsApp.", listOf("contact_name" to "Name", "live_minutes" to "0=current, 15/60/480=live"), listOf("contact_name"), mapOf("live_minutes" to "integer")))
+      add(t("whatsapp_save_number", "Save unknown number from screen to Contacts.", listOf("contact_name" to "Name to save"), listOf("contact_name")))
+      add(t("whatsapp_group_action", "Mute group or react to last message.", listOf("group_name" to "Group/chat", "action" to "mute or react", "extra" to "8 hours/1 week/Always or emoji"), listOf("group_name", "action")))
       add(t("save_contact", "Save new contact.", listOf("name" to "Name", "phone_number" to "Number"), listOf("name", "phone_number")))
       add(t("search_contacts", "Search saved contacts.", listOf("query" to "Name"), listOf("query")))
       add(t("make_call", "SIM phone call.", listOf("contact_name" to "Name/digits", "speakerphone" to "Speaker"), listOf("contact_name"), mapOf("speakerphone" to "boolean")))
@@ -86,22 +93,48 @@ class PhoneTools(private val context: Context) {
       add(t("press_navigation", "back/home/recents/notifications/quick_settings/screenshot.", listOf("action" to "Action"), listOf("action")))
     }
   }
-
   private fun selectRelevantTools(rawQuery: String): Set<String>? {
     val q = rawQuery.trim().lowercase()
     if (q.isEmpty()) return null
     val picked = HashSet<String>()
+    val screenTools = listOf("read_screen", "tap_id", "tap_element", "tap_coordinates", "swipe_screen", "type_text", "scroll_screen", "press_navigation")
     fun hasAny(vararg words: String): Boolean = words.any { q.contains(it) }
-    if (hasAny("call", "dial", "phone", "ring", "sim", "speed dial", "emergency", "100", "108", "112", "sms", "text ", "message", "contact", "number", "save ", "record")) picked += listOf("make_call", "speed_dial", "dial_number", "emergency_call", "search_contacts", "save_contact", "send_sms", "record_call")
-    if (hasAny("whatsapp", "wa ", "status", "video call", "message", "text ")) picked += listOf("whatsapp_message", "whatsapp_call", "whatsapp_view_status", "search_contacts")
-    if (hasAny("wifi", "wi-fi", "bluetooth", "bt", "torch", "flash", "brightness", "volume", "sound", "silent", "vibrate", "ringer", "dnd", "disturb", "hotspot", "airplane", "aeroplane", "flight", "lock", "timeout", "sleep", "battery", "notification", "status")) picked += listOf("toggle_wifi", "bluetooth_control", "toggle_flashlight", "adjust_brightness", "adjust_volume", "set_ringer_mode", "toggle_dnd", "toggle_hotspot", "toggle_airplane_mode", "lock_screen", "set_phone_screen_timeout", "get_device_status", "read_notifications")
-    if (hasAny("alarm", "timer", "remind", "reminder", "calendar", "event", "meeting", "schedule", "time", "date", "today", "tomorrow", "wake")) picked += listOf("set_alarm", "set_timer", "set_reminder", "calendar_manage", "get_device_status")
-    if (hasAny("music", "song", "neptune", "nep tune", "play", "pause", "next", "prev", "previous", "track", "youtube", "yt", "video", "skip", "ad", "shuffle", "repeat")) picked += listOf("neptune_music", "media_control", "open_youtube", "open_app")
-    if (hasAny("map", "maps", "navigate", "navigation", "directions", "route", "near me", "nearby", "distance")) picked += listOf("maps_search")
-    if (hasAny("mail", "email", "gmail", "inbox", "spam", "note", "notes", "linkedin", "linkdin", "post", "math", "calculate", "plus", "minus", "multiply", "divide", "delete", "file")) picked += listOf("manage_email", "create_note", "linkedin_assistant", "calculate_math", "delete_file")
-    if (hasAny("weather", "temperature", "rain", "forecast", "search", "google", "who is", "what is", "news", "price", "score", "remember", "my name", "fact")) picked += listOf("get_weather", "web_search", "save_memory")
-    if (hasAny("open", "launch", "start", "app")) picked += listOf("open_app", "open_youtube", "neptune_music")
-    if (hasAny("screen", "tap", "click", "press", "swipe", "scroll", "type", "enter", "back", "home", "recent", "screenshot", "quick settings", "read")) picked += listOf("read_screen", "tap_id", "tap_element", "tap_coordinates", "swipe_screen", "type_text", "scroll_screen", "press_navigation")
+
+    if (hasAny("call", "dial", "phone", "ring", "sim", "speed dial", "emergency", "100", "108", "112", "sms", "text ", "message", "contact", "number", "save ", "record")) {
+      picked += listOf("make_call", "speed_dial", "dial_number", "emergency_call", "search_contacts", "save_contact", "send_sms", "record_call")
+    }
+    if (hasAny("whatsapp", "wa ", "status", "group", "unread", "digest", "catch me up", "location", "mute", "react", "save this number", "save number")) {
+      picked += listOf("whatsapp_message", "whatsapp_call", "whatsapp_view_status", "whatsapp_upload_status", "whatsapp_read_chats", "whatsapp_unread_digest", "whatsapp_search_chat", "whatsapp_send_location", "whatsapp_save_number", "whatsapp_group_action", "read_notifications", "search_contacts", "save_contact")
+      picked += screenTools
+    }
+    if (hasAny("wifi", "wi-fi", "bluetooth", "bt", "torch", "flash", "brightness", "volume", "sound", "silent", "vibrate", "ringer", "dnd", "disturb", "hotspot", "airplane", "aeroplane", "flight", "lock", "timeout", "sleep", "battery", "notification", "summary", "summarize")) {
+      picked += listOf("toggle_wifi", "bluetooth_control", "toggle_flashlight", "adjust_brightness", "adjust_volume", "set_ringer_mode", "toggle_dnd", "toggle_hotspot", "toggle_airplane_mode", "lock_screen", "set_phone_screen_timeout", "get_device_status", "read_notifications")
+    }
+    if (hasAny("alarm", "timer", "remind", "reminder", "calendar", "event", "meeting", "schedule", "time", "date", "today", "tomorrow", "wake")) {
+      picked += listOf("set_alarm", "set_timer", "set_reminder", "calendar_manage", "get_device_status")
+    }
+    if (hasAny("music", "song", "neptune", "nep tune", "play", "pause", "next", "prev", "previous", "track", "youtube", "yt", "video", "skip", "ad", "shuffle", "repeat", "subscribe", "comment", "like")) {
+      picked += listOf("neptune_music", "media_control", "open_youtube", "open_app")
+      picked += screenTools
+    }
+    if (hasAny("map", "maps", "navigate", "navigation", "directions", "route", "near me", "nearby", "distance", "restaurant", "hotel", "petrol", "hospital")) {
+      picked += listOf("maps_search")
+      picked += screenTools
+    }
+    if (hasAny("mail", "email", "gmail", "inbox", "spam", "reply", "unread", "note", "notes", "linkedin", "linkdin", "post", "math", "calculate", "plus", "minus", "multiply", "divide", "delete", "file")) {
+      picked += listOf("manage_email", "create_note", "linkedin_assistant", "calculate_math", "delete_file", "search_contacts", "read_notifications")
+      picked += screenTools
+    }
+    if (hasAny("weather", "temperature", "rain", "forecast", "search", "google", "who is", "what is", "news", "price", "score", "remember", "my name", "fact")) {
+      picked += listOf("get_weather", "web_search", "save_memory")
+    }
+    if (hasAny("open", "launch", "start", "app")) {
+      picked += listOf("open_app", "open_youtube", "neptune_music")
+      picked += screenTools
+    }
+    if (hasAny("screen", "tap", "click", "press", "swipe", "scroll", "type", "enter", "back", "home", "recent", "screenshot", "quick settings", "read")) {
+      picked += screenTools
+    }
     return if (picked.isEmpty()) null else picked
   }
   fun execute(name: String, args: JSONObject, provider: String, apiKey: String): String {
@@ -118,7 +151,7 @@ class PhoneTools(private val context: Context) {
       "maps_search" -> SystemTools.mapsSearch(context, args.optString("query"), args.optBoolean("navigate", false))
       "delete_file" -> SystemTools.deleteFileByName(context, args.optString("file_name"))
       "set_phone_screen_timeout" -> SystemTools.setPhoneScreenTimeout(context, args.optInt("minutes", 2))
-      "linkedin_assistant" -> OfficeTools.linkedinAssistant(context, args.optString("action", "open"), args.optString("post_text"))
+      "linkedin_assistant" -> OfficeTools.linkedinAssistant(context, args.optString("action", "open"), args.optString("post_text"), args.optString("query"))
       "create_note" -> OfficeTools.createNote(context, args.optString("title"), args.optString("content"))
       "calculate_math" -> OfficeTools.evaluateMath(args.optString("expression"))
       "record_call" -> OfficeTools.recordCall(context, args.optBoolean("start", true))
@@ -141,6 +174,13 @@ class PhoneTools(private val context: Context) {
       "whatsapp_call" -> WhatsAppTools.callContact(context, args.optString("contact_name"), args.optBoolean("video_call", false), args.optBoolean("speakerphone", false))
       "whatsapp_message" -> WhatsAppTools.sendMessage(context, args.optString("contact_name"), args.optString("message"))
       "whatsapp_view_status" -> WhatsAppTools.viewStatus(context, args.optString("contact_name"), args.optBoolean("like_status", false), args.optString("reply_text"))
+      "whatsapp_upload_status" -> WhatsAppTools.uploadStatus(context, args.optString("mode", "ask"), args.optString("content"), args.optBoolean("confirm_post", false))
+      "whatsapp_read_chats" -> WhatsAppTools.readChats(context, args.optString("target_chat"))
+      "whatsapp_unread_digest" -> WhatsAppTools.unreadDigest(context, args.optBoolean("include_calls", true))
+      "whatsapp_search_chat" -> WhatsAppTools.searchInChat(context, args.optString("contact_name"), args.optString("keyword"))
+      "whatsapp_send_location" -> WhatsAppTools.sendLocation(context, args.optString("contact_name"), args.optInt("live_minutes", 0))
+      "whatsapp_save_number" -> WhatsAppTools.saveCurrentNumber(context, args.optString("contact_name"))
+      "whatsapp_group_action" -> WhatsAppTools.groupAction(context, args.optString("group_name"), args.optString("action"), args.optString("extra"))
       "save_contact" -> ContactTools.saveContact(context, args.optString("name"), args.optString("phone_number"))
       "search_contacts" -> ContactTools.searchContactsText(context, args.optString("query"))
       "save_memory" -> { val k = args.optString("key").trim(); val v = args.optString("value").trim(); if (k.isNotEmpty() && v.isNotEmpty()) { brain.saveFact(k, v); "Remembered." } else "Nothing saved." }
@@ -300,5 +340,3 @@ class PhoneTools(private val context: Context) {
     return null
   }
 }
-    
-  
