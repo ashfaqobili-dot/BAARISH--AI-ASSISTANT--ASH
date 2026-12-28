@@ -66,7 +66,6 @@ function setImgSafe(el, pngName) {
   };
   el.src = pngName;
 }
-
 function ensureEmotionBadge(containerId, badgeId) {
   const host = document.getElementById(containerId); if (!host) return null;
   let b = document.getElementById(badgeId);
@@ -142,7 +141,6 @@ function animLoop() {
   audioLevel *= 0.9; mouthPulse *= 0.85;
   requestAnimationFrame(animLoop);
 }
-
 function switchTab(tab) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
@@ -154,6 +152,7 @@ function switchTab(tab) {
 
 function startNewChat() {
   activeChatId = "chat_" + Date.now();
+  setTyping(false); setState("IDLE");
   document.getElementById("chatMessages").innerHTML = "";
   document.getElementById("heroSection").classList.remove("compact");
   currentEmotion = "CALM"; applyEmotionVisuals(); applyPersonaVisuals(currentGender);
@@ -216,7 +215,6 @@ function addMessage(role, text, save = true, typeEffect = false) {
 }
 
 function scrollChat() { const s = document.getElementById("chatScroll"); s.scrollTop = s.scrollHeight; }
-
 function sendChat() {
   const inp = document.getElementById("chatInput");
   let text = inp.value.trim();
@@ -291,7 +289,6 @@ function removeSpeedDial(name) {
   renderSpeedDials();
   showToast("Removed speed dial");
 }
-
 function saveAppAwake(v) { bridge?.setAppAwakeMinutes?.(parseInt(v, 10) || 0); showToast(v === "0" ? "App awake timer off" : `Screen kept awake ${v} min`); }
 function savePhoneTimeout(v) { bridge?.setPhoneTimeoutMinutes?.(parseInt(v, 10) || 2); }
 
@@ -323,7 +320,6 @@ function toggleWake() { bridge?.toggleWakeService(); setTimeout(syncNativeState,
 function toggleThemeMode(l) { document.body.classList.toggle("light-theme", l); localStorage.setItem("baarish_theme", l ? "light" : "dark"); }
 function toggleAnimPref(on) { animEnabled = on; document.body.classList.toggle("no-anim", !on); localStorage.setItem("baarish_anim", on ? "1" : "0"); }
 function updateSpeedLabel(v) { document.getElementById("speedVal").textContent = `${v}x`; }
-
 function pickGender(g) { bridge?.setVoiceGender?.(g); updateGenderButtons(g); applyPersonaVisuals(g); showToast(g === "male" ? "Male (Ash) active!" : "Female (Baarish) active!"); }
 function updateGenderButtons(g) { document.getElementById("btnVoiceFemale")?.classList.toggle("primary", g !== "male"); document.getElementById("btnVoiceMale")?.classList.toggle("primary", g === "male"); }
 function saveVoicePrefs() { bridge?.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value)); }
@@ -346,23 +342,18 @@ function syncNativeState() {
     document.getElementById("selPhoneTimeout").value = String(st.phoneTimeoutMins || 2);
     if (st.userName) { document.getElementById("etUserName").value = st.userName; localStorage.setItem("baarish_user", st.userName); }
     const g = st.gender || "female";
-    updateGenderButtons(g);
-    applyPersonaVisuals(g);
-    renderSpeedDials();
+    updateGenderButtons(g); applyPersonaVisuals(g); renderSpeedDials();
   } catch (_) {}
 }
 
 function showToast(msg) {
   let el = document.getElementById("toast");
   if (!el) {
-    el = document.createElement("div");
-    el.id = "toast";
+    el = document.createElement("div"); el.id = "toast";
     el.style.cssText = "position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,0.94);color:#e2e8f0;border:1px solid rgba(56,189,248,0.45);padding:8px 16px;border-radius:99px;font-size:13px;z-index:9999;pointer-events:none;transition:opacity 0.25s;";
     document.body.appendChild(el);
   }
-  el.textContent = msg;
-  el.style.opacity = "1";
-  el.classList.remove("hidden");
+  el.textContent = msg; el.style.opacity = "1"; el.classList.remove("hidden");
   clearTimeout(window._toastTm);
   window._toastTm = setTimeout(() => { el.style.opacity = "0"; }, 2200);
 }
@@ -375,7 +366,7 @@ window.onAiStateChange = (s) => { setState(s || "IDLE"); };
 window.onPhotoSelected = (b64, mime) => {
   pendingPhoto = { b64, mime };
   document.getElementById("photoPreviewBar")?.classList.remove("hidden");
-  const img = document.getElementById("photoPreviewImg");
+  const img = document.getElementById("photoThumb");
   if (img) img.src = `data:${mime};base64,${b64}`;
 };
 window.onVoiceRecognized = (u) => {
@@ -385,10 +376,7 @@ window.onVoiceRecognized = (u) => {
 };
 window.onAiReply = (text, isVoice) => {
   setTyping(false);
-  if (isVoice) {
-    const el = document.getElementById("voiceLiveText");
-    if (el) el.textContent = text;
-  }
+  if (isVoice) { const el = document.getElementById("voiceLiveText"); if (el) el.textContent = text; }
   addMessage("ai", text, true, true);
 };
 window.onVoiceClosed = () => {
@@ -407,6 +395,14 @@ window.addEventListener("DOMContentLoaded", () => {
   if (savedUser && document.getElementById("etUserName")) document.getElementById("etUserName").value = savedUser;
   document.getElementById("chatInput")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+  });
+  document.querySelector(".composer")?.addEventListener("click", (e) => {
+    if (e.target.closest("button")) return;
+    document.getElementById("chatInput")?.focus();
+    bridge?.focusKeyboard?.();
+  });
+  document.getElementById("chatInput")?.addEventListener("focus", () => {
+    bridge?.focusKeyboard?.();
   });
   applyEmotionVisuals();
   applyPersonaVisuals(currentGender);
