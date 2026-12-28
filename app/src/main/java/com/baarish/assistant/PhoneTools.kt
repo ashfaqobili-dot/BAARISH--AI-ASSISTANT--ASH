@@ -83,7 +83,8 @@ class PhoneTools(private val context: Context) {
       add(t("neptune_music", "Open/play/control music in NepTune.", listOf("action" to "open, play, pause, next, previous, stop, shuffle, repeat, like, playlists", "query" to "Song/artist/playlist"), listOf("action")))
       add(t("open_app", "Open installed app.", listOf("app_name" to "App name"), listOf("app_name")))
       add(t("open_youtube", "Play/search/control YouTube.", listOf("query" to "Query", "action" to "play, search, pause, resume, next, skip_ad, like"), emptyList()))
-      add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
+      add(t("instagram_assistant", "Control Instagram Reels, DMs, Stories, Feed, Search, Profile, Follow & Uploads.", listOf("action" to "reels_open, reels_next, reels_prev, reels_like, reels_save, reels_comment, reels_share, dm_inbox, dm_read, dm_send, feed, like_post, story, story_like, story_next, notifications, search, profile, follow, upload", "target" to "Username or Post/Story/Reel", "text" to "DM/comment/caption", "count" to "Reels count", "confirm" to "Post now"), listOf("action"), mapOf("count" to "integer", "confirm" to "boolean")))
+add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
       add(t("tap_id", "Click item [number].", listOf("id" to "ID"), listOf("id"), mapOf("id" to "integer")))
       add(t("tap_element", "Tap item by text (auto-scrolls).", listOf("text" to "Text"), listOf("text")))
       add(t("tap_coordinates", "Tap/hold/double tap at %.", listOf("x_percent" to "X", "y_percent" to "Y", "long_press" to "Hold", "double_tap" to "Double"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
@@ -93,6 +94,7 @@ class PhoneTools(private val context: Context) {
       add(t("press_navigation", "back/home/recents/notifications/quick_settings/screenshot.", listOf("action" to "Action"), listOf("action")))
     }
   }
+
   private fun selectRelevantTools(rawQuery: String): Set<String>? {
     val q = rawQuery.trim().lowercase()
     if (q.isEmpty()) return null
@@ -107,6 +109,10 @@ class PhoneTools(private val context: Context) {
       picked += listOf("whatsapp_message", "whatsapp_call", "whatsapp_view_status", "whatsapp_upload_status", "whatsapp_read_chats", "whatsapp_unread_digest", "whatsapp_search_chat", "whatsapp_send_location", "whatsapp_save_number", "whatsapp_group_action", "read_notifications", "search_contacts", "save_contact")
       picked += screenTools
     }
+    if (hasAny("insta", "instagram", "reel", "reels", "dm", "story", "stories", "follow", "feed")) {
+      picked += listOf("instagram_assistant", "open_app", "read_notifications")
+      picked += screenTools
+    }
     if (hasAny("wifi", "wi-fi", "bluetooth", "bt", "torch", "flash", "brightness", "volume", "sound", "silent", "vibrate", "ringer", "dnd", "disturb", "hotspot", "airplane", "aeroplane", "flight", "lock", "timeout", "sleep", "battery", "notification", "summary", "summarize")) {
       picked += listOf("toggle_wifi", "bluetooth_control", "toggle_flashlight", "adjust_brightness", "adjust_volume", "set_ringer_mode", "toggle_dnd", "toggle_hotspot", "toggle_airplane_mode", "lock_screen", "set_phone_screen_timeout", "get_device_status", "read_notifications")
     }
@@ -118,8 +124,7 @@ class PhoneTools(private val context: Context) {
       picked += screenTools
     }
     if (hasAny("map", "maps", "navigate", "navigation", "directions", "route", "near me", "nearby", "distance", "restaurant", "hotel", "petrol", "hospital")) {
-      picked += listOf("maps_search")
-      picked += screenTools
+      picked += listOf("maps_search"); picked += screenTools
     }
     if (hasAny("mail", "email", "gmail", "inbox", "spam", "reply", "unread", "note", "notes", "linkedin", "linkdin", "post", "math", "calculate", "plus", "minus", "multiply", "divide", "delete", "file")) {
       picked += listOf("manage_email", "create_note", "linkedin_assistant", "calculate_math", "delete_file", "search_contacts", "read_notifications")
@@ -129,8 +134,7 @@ class PhoneTools(private val context: Context) {
       picked += listOf("get_weather", "web_search", "save_memory")
     }
     if (hasAny("open", "launch", "start", "app")) {
-      picked += listOf("open_app", "open_youtube", "neptune_music")
-      picked += screenTools
+      picked += listOf("open_app", "open_youtube", "neptune_music", "instagram_assistant"); picked += screenTools
     }
     if (hasAny("screen", "tap", "click", "press", "swipe", "scroll", "type", "enter", "back", "home", "recent", "screenshot", "quick settings", "read")) {
       picked += screenTools
@@ -216,6 +220,7 @@ class PhoneTools(private val context: Context) {
       "neptune_music" -> AppAgentTools.neptunePro(context, args.optString("action", "open"), args.optString("query", ""))
       "open_app" -> ContactTools.launchApp(context, args.optString("app_name"))
       "open_youtube" -> AppAgentTools.youtubePro(context, args.optString("action", "play"), args.optString("query", ""))
+      "instagram_assistant" -> InstagramTools.handle(context, args.optString("action", "feed"), args.optString("target"), args.optString("text"), args.optInt("count", 1), args.optBoolean("confirm", false))
       "read_screen" -> acc?.readScreenSummary() ?: "Screen Control is OFF."
       "tap_id" -> if (acc?.tapById(args.optInt("id", -1)) == true) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped." } else "Item not found."
       "tap_element" -> if (acc?.scrollAndTap(args.optString("text"), 2) == true) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped." } else "Not found."
@@ -299,6 +304,11 @@ class PhoneTools(private val context: Context) {
     if (q in listOf("next song", "next track", "skip song", "skip track")) return dispatchMediaKey("next")
     if (q in listOf("previous song", "prev song", "previous track")) return dispatchMediaKey("previous")
     if (q in listOf("skip ad", "skip youtube ad", "skip the ad")) return AppAgentTools.youtubePro(context, "skip_ad", "")
+    if (q in listOf("next reel", "scroll reel", "next reels")) return InstagramTools.reels(context, "next")
+    if (q in listOf("previous reel", "prev reel")) return InstagramTools.reels(context, "prev")
+    if (q in listOf("like reel", "like this reel")) return InstagramTools.reels(context, "like")
+    if (q in listOf("save reel", "save this reel")) return InstagramTools.reels(context, "save")
+    if (q in listOf("open reels", "watch reels")) return InstagramTools.reels(context, "open")
     if ((q.startsWith("call ") || q.startsWith("dial ")) && rawDigits.length >= 3 && q.none { it.isLetter() && it !in listOf('c', 'a', 'l', 'd', 'i', 'o', 'n', 's', 'p', 'e', 'k', 'r') }) {
       return ContactTools.contactTool(context, "make_call", JSONObject().put("contact_name", rawDigits).put("speakerphone", q.contains("speaker")))
     }
