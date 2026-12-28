@@ -34,13 +34,11 @@ body.no-anim .bg-glow { display: none; }
 .view.active { display: flex; animation: fadeIn 0.2s ease; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-/* EXACT HOLOGRAM STAGE & TALKING CIRCLE */
 .hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 2px 6px; transition: all 0.25s ease; }
 .hero-copy { display: flex; flex-direction: column; align-items: center; margin-top: 6px; }
 .avatar-stage { position: relative; width: 190px; height: 235px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .avatar-aura { position: absolute; inset: -6px; border-radius: 28px; background: radial-gradient(circle, rgba(56,189,248,0.28), rgba(236,72,153,0.16), transparent 72%); filter: blur(12px); transition: all 0.3s ease; pointer-events: none; }
 .stage-img { position: relative; z-index: 2; width: 100%; height: 100%; object-fit: cover; border-radius: 24px; border: 1.5px solid rgba(56,189,248,0.45); box-shadow: 0 0 28px rgba(56,189,248,0.28); }
-
 .hero.compact { flex-direction: row; text-align: left; justify-content: flex-start; gap: 10px; padding: 2px 6px; }
 .hero.compact .hero-copy { align-items: flex-start; margin-top: 0; }
 .hero.compact .avatar-stage { width: 54px; height: 54px; border-radius: 50%; overflow: hidden; border: 1.5px solid rgba(56,189,248,0.55); }
@@ -77,12 +75,11 @@ body.light-theme .hero-title { background: linear-gradient(90deg, #1e293b, #2563
 .typing span:nth-child(3) { animation-delay: 0.3s; }
 @keyframes bounce { 0%,80%,100% { transform: scale(0.6); opacity: 0.4; } 40% { transform: scale(1.1); opacity: 1; } }
 
-.composer { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 22px; }
-.composer input { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-size: 14px; padding: 8px 4px; }
-.icon-btn, .send-btn { width: 40px; height: 40px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; color: #fff; cursor: pointer; }
+.composer { position: relative; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 22px; }
+.composer input { flex: 1; min-width: 0; height: 38px; background: transparent; border: none; outline: none; color: var(--text); font-size: 14px; padding: 8px 4px; -webkit-user-select: text; user-select: text; }
+.icon-btn, .send-btn { width: 40px; height: 40px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; color: #fff; cursor: pointer; flex-shrink: 0; }
 .mic-glow { background: linear-gradient(135deg, #0ea5e9, #6366f1); box-shadow: 0 0 14px rgba(56,189,248,0.45); }
 .send-btn { background: linear-gradient(135deg, var(--blue), var(--pink)); box-shadow: 0 0 14px rgba(236,72,153,0.45); }
-
 .section-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px; }
 .section-head h2 { font-size: 19px; font-weight: 700; }
 .muted { color: var(--muted); font-size: 12px; }
