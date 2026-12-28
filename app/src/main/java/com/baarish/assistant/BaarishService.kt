@@ -15,6 +15,8 @@ import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -75,6 +77,19 @@ class BaarishService : Service() {
     override fun onError(e: Exception?) {
       stopVosk(); setNotif("Mic retrying...")
       if (isRunning && !waking && !inOverlay) mh.postDelayed({ startVosk() }, 900)
+    }
+    override fun onTimeout() {}
+  }
+
+  private val cmdVoskListener = object : VoskListener {
+    override fun onPartialResult(h: String?) {}
+    override fun onResult(h: String?) = handleVoskCmd(h)
+    override fun onFinalResult(h: String?) = handleVoskCmd(h)
+    override fun onError(e: Exception?) {
+      stopVosk()
+      if (inOverlay) {
+        silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else mh.postDelayed({ listenVoskOffline() }, 400)
+      }
     }
     override fun onTimeout() {}
   }
@@ -177,6 +192,25 @@ class BaarishService : Service() {
     getSystemService(NotificationManager::class.java).notify(102, n)
     try { (BaarishAccessibilityService.instance ?: this).startActivity(wi) } catch (_: Exception) { waking = false; startVosk() }
   }
+  private fun isOnline(): Boolean {
+    val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val net = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(net) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+  }
+
+  private fun normalizeSpokenNumbers(raw: String): String {
+    val pairs = listOf(
+      "forty five" to "45", "thirty" to "30", "forty" to "40", "fifty" to "50", "sixty" to "60",
+      "twenty" to "20", "fifteen" to "15", "twelve" to "12", "eleven" to "11", "ten" to "10",
+      "nine" to "9", "eight" to "8", "seven" to "7", "six" to "6", "five" to "5",
+      "four" to "4", "three" to "3", "two" to "2", "one" to "1", "zero" to "0"
+    )
+    var out = raw
+    for ((w, d) in pairs) out = out.replace(Regex("\\b$w\\b", RegexOption.IGNORE_CASE), d)
+    return out
+  }
+
   private fun getKey(): String {
     val p = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
     val prov = p.getString("active_provider", "gemini") ?: "gemini"
@@ -221,7 +255,8 @@ class BaarishService : Service() {
   }
   private fun listenBg() {
     if (!inOverlay) return
-    setState("LISTENING"); dropStt()
+    if (!isOnline() && model != null) { listenVoskOffline(); return }
+    setState("LISTENING"); dropStt(); stopVosk()
     mh.postDelayed({
       if (!inOverlay) return@postDelayed
       stt = SpeechRecognizer.createSpeechRecognizer(this).apply {
@@ -239,31 +274,18 @@ class BaarishService : Service() {
               SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else { playChime(); listenBg() }
               }
+              SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_CLIENT -> {
+                if (model != null) listenVoskOffline() else { endOverlay(); launchFull() }
+              }
               SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> listenBg()
-              else -> { endOverlay(); launchFull() }
+              else -> if (model != null && !isOnline()) listenVoskOffline() else { endOverlay(); launchFull() }
             }
           }
           override fun onResults(results: Bundle?) {
             if (!inOverlay) return
             val u = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim() ?: ""
             if (u.isEmpty()) { silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else listenBg(); return }
-            silCnt = 0; setState("THINKING"); setEmotion(GeminiHelper.detectEmotion(u))
-            val l = u.lowercase()
-            if (l in listOf("bye", "goodbye", "stop", "exit") || l.contains("bye baarish") || l.contains("that's all")) { inOverlay = false; speakBg("Okay, call me anytime!", true); return }
-            val key = getKey()
-            val prefs = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
-            val hasAnyKey = key.isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter").any { !prefs.getString(it, null).isNullOrEmpty() }
-            Thread {
-              val r = if (hasAnyKey) gemini.sendMessage(key, u)
-              else offlineTools.tryDirectFallback(u) ?: "I'm in offline mode. Add an AI key in settings for full chat, or ask me to call, open apps, play NepTune, or set alarms."
-              mh.post {
-                if (inOverlay) {
-                  setEmotion(GeminiHelper.detectEmotion("$u $r"))
-                  if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
-                  speakBg(r, r.startsWith("Calling "))
-                }
-              }
-            }.start()
+            processHeardCommand(u, fromVosk = false)
           }
         })
       }
@@ -275,8 +297,54 @@ class BaarishService : Service() {
       stt?.startListening(ri)
     }, 100)
   }
+
+  @Synchronized
+  private fun listenVoskOffline() {
+    if (!inOverlay) return
+    val m = model ?: run { speakBg("Offline voice model is loading.", true); return }
+    dropStt(); stopVosk(); setState("LISTENING")
+    try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(cmdVoskListener) } }
+    catch (_: Exception) { endOverlay(); launchFull() }
+  }
+
+  private fun handleVoskCmd(jsonStr: String?) {
+    if (!inOverlay || jsonStr.isNullOrEmpty()) return
+    val txt = try { JSONObject(jsonStr).optString("text", "").trim() } catch (_: Exception) { "" }
+    if (txt.isEmpty()) {
+      silCnt++; if (silCnt >= 3) { stopVosk(); inOverlay = false; speakBg("Going back to sleep.", true) }
+      return
+    }
+    stopVosk()
+    processHeardCommand(txt, fromVosk = true)
+  }
+  private fun processHeardCommand(rawU: String, fromVosk: Boolean) {
+    if (!inOverlay) return
+    val u = if (fromVosk) normalizeSpokenNumbers(rawU) else rawU
+    silCnt = 0; setState("THINKING"); setEmotion(GeminiHelper.detectEmotion(u))
+    val l = u.lowercase()
+    if (l in listOf("bye", "goodbye", "stop", "exit") || l.contains("bye baarish") || l.contains("that's all")) {
+      inOverlay = false; speakBg("Okay, call me anytime!", true); return
+    }
+    val key = getKey()
+    val prefs = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+    val hasAnyKey = key.isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter").any { !prefs.getString(it, null).isNullOrEmpty() }
+    Thread {
+      val r = if (hasAnyKey && isOnline()) gemini.sendMessage(key, u)
+      else offlineTools.tryDirectFallback(u)
+        ?: offlineTools.brain.recallOffline(u)
+        ?: "I'm offline right now, but I can call, speed dial, open apps, play NepTune, or set timers and alarms."
+      mh.post {
+        if (inOverlay) {
+          setEmotion(GeminiHelper.detectEmotion("$u $r"))
+          if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
+          speakBg(r, r.startsWith("Calling "))
+        }
+      }
+    }.start()
+  }
+
   private fun finishOverlay() { endOverlay(); waking = false; if (isRunning) startVosk() }
-  private fun endOverlay() { inOverlay = false; voice.stop(); dropStt(); hideGirlOverlay() }
+  private fun endOverlay() { inOverlay = false; voice.stop(); dropStt(); stopVosk(); hideGirlOverlay() }
 
   private fun showGirlOverlay() {
     if (popGirl != null || !Settings.canDrawOverlays(this)) return
@@ -313,7 +381,6 @@ class BaarishService : Service() {
     popGirl = girl
     try { wm?.addView(girl, p); setState("LISTENING") } catch (_: Exception) { popGirl = null }
   }
-
   private fun setState(st: String) {
     mh.post {
       popGirl?.state = st; edgeView?.state = st
@@ -327,6 +394,7 @@ class BaarishService : Service() {
       }
     }
   }
+
   private fun setEmotion(em: String) { mh.post { popGirl?.emotion = em; edgeView?.emotion = em } }
 
   private fun hideGirlOverlay() {
