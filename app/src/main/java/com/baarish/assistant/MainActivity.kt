@@ -81,7 +81,7 @@ class MainActivity : AppCompatActivity() {
     }
     webView = findViewById(R.id.webView)
     setupWebView()
-    requestBasicPermissions()
+    if (SetupGuide.isCompleted(this)) requestBasicPermissions()
     applyAppAwakeTimer()
 
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -89,7 +89,9 @@ class MainActivity : AppCompatActivity() {
     })
 
     if (intent.getBooleanExtra("WAKE_UP", false)) pendingWakeUp = true
-    if (getActiveKey().isEmpty() && !pendingWakeUp) startActivity(Intent(this, ConnectActivity::class.java))
+    if (!pendingWakeUp && !SetupGuide.startIfNeeded(this) && getActiveKey().isEmpty()) {
+      startActivity(Intent(this, ConnectActivity::class.java))
+    }
   }
 
   private fun setupWebView() {
@@ -129,7 +131,7 @@ class MainActivity : AppCompatActivity() {
       Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     } catch (_: Exception) { null }
   }
-  override fun onResume() { super.onResume(); applyAppAwakeTimer(); if (pageLoaded) callJs("window.onNativeStateSync && window.onNativeStateSync()") }
+  override fun onResume() { super.onResume(); SetupGuide.onResumeRefresh(this); applyAppAwakeTimer(); if (pageLoaded) callJs("window.onNativeStateSync && window.onNativeStateSync()") }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent); setIntent(intent)
@@ -322,6 +324,7 @@ class MainActivity : AppCompatActivity() {
           else -> openAppInfo()
         }
       }
+      .setNeutralButton("Guided Setup") { _, _ -> SetupGuide.resetAndLaunch(this) }
       .setNegativeButton("Close", null)
       .show()
   }
@@ -335,7 +338,7 @@ class MainActivity : AppCompatActivity() {
   }
 
   private fun destroyRecognizer() { try { speechRecognizer?.destroy() } catch (_: Exception) {} finally { speechRecognizer = null } }
-  override fun onDestroy() { mainHandler.removeCallbacks(clearAwakeTask); destroyRecognizer(); voiceEngine.shutdown(); super.onDestroy() }
+  override fun onDestroy() { mainHandler.removeCallbacks(clearAwakeTask); SetupGuide.dismiss(); destroyRecognizer(); voiceEngine.shutdown(); super.onDestroy() }
   inner class BaarishBridge {
     @JavascriptInterface fun sendChat(text: String) {
       val key = getActiveKey(); val onlineCapable = hasAnyKey()
@@ -439,4 +442,3 @@ class MainActivity : AppCompatActivity() {
     @JavascriptInterface fun openSettings() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
   }
 }
-    
