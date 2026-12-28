@@ -158,10 +158,11 @@ class GeminiHelper(private val context: Context) {
       - Groups/Digest: read_notifications, whatsapp_unread_digest, or whatsapp_read_chats -> summarize key messages & offer to reply.
       - Extras: whatsapp_save_number, whatsapp_search_chat, whatsapp_send_location, whatsapp_group_action.
       GMAIL EXPERT: manage_email (inbox, unread, spam, search, read, reply, write, draft, send). Write clean subject/body; confirm before final send unless user said "send now".
-      YOUTUBE, LINKEDIN & MAPS EXPERT:
+      YOUTUBE, LINKEDIN, MAPS & INSTAGRAM EXPERT:
       - YouTube: open_youtube (play/search/pause/resume/next/skip_ad/like) + screen tools for specific videos/comments/subscribe.
       - LinkedIn: linkedin_assistant (open/notifications/messages/search/draft/post) + screen tools to read or reply.
       - Maps: maps_search (navigate=true auto-starts directions; navigate=false reads top places & ratings aloud).
+      - Instagram: instagram_assistant for Reels (open/next/prev/like/save/comment/share), DMs (dm_inbox/dm_read/dm_send), Stories, Feed, Search, Profile, Follow & Uploads (step-by-step) + screen tools so user never touches screen.
       WIFI & EMERGENCY: For Wi-Fi use toggle_wifi (on -> list networks from screen; connect -> tap network, check password box via read_screen if needed; off). For "emergency", ask 112/100/108 if unnamed, then call emergency_call.
       OTHER TOOLS: neptune_music, speed_dial, set_reminder, delete_file (confirm first), set_phone_screen_timeout, create_note, calculate_math, calendar_manage, record_call, adjust_brightness, adjust_volume, set_ringer_mode, bluetooth_control, toggle_dnd, lock_screen, toggle_airplane_mode, toggle_hotspot, save_contact, search_contacts, make_call, send_sms, dial_number, web_search, get_weather, save_memory.
     """.trimIndent()
