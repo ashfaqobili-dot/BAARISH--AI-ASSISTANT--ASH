@@ -95,7 +95,11 @@ class MainActivity : AppCompatActivity() {
   }
 
   private fun setupWebView() {
+    @Suppress("DEPRECATION") window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     webView.setBackgroundColor(Color.parseColor("#030612"))
+    webView.isFocusable = true
+    webView.isFocusableInTouchMode = true
+    webView.requestFocus()
     webView.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = true }
     webView.addJavascriptInterface(BaarishBridge(), "BaarishBridge")
     webView.webViewClient = object : WebViewClient() {
@@ -131,7 +135,7 @@ class MainActivity : AppCompatActivity() {
       Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     } catch (_: Exception) { null }
   }
-  override fun onResume() { super.onResume(); SetupGuide.onResumeRefresh(this); applyAppAwakeTimer(); if (pageLoaded) callJs("window.onNativeStateSync && window.onNativeStateSync()") }
+  override fun onResume() { super.onResume(); SetupGuide.onResumeRefresh(this); webView.requestFocus(); applyAppAwakeTimer(); if (pageLoaded) callJs("window.onNativeStateSync && window.onNativeStateSync()") }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent); setIntent(intent)
@@ -340,21 +344,38 @@ class MainActivity : AppCompatActivity() {
   private fun destroyRecognizer() { try { speechRecognizer?.destroy() } catch (_: Exception) {} finally { speechRecognizer = null } }
   override fun onDestroy() { mainHandler.removeCallbacks(clearAwakeTask); SetupGuide.dismiss(); destroyRecognizer(); voiceEngine.shutdown(); super.onDestroy() }
   inner class BaarishBridge {
+    @JavascriptInterface fun focusKeyboard() = mainHandler.post {
+      webView.isFocusable = true
+      webView.isFocusableInTouchMode = true
+      webView.requestFocus()
+      val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+      imm.showSoftInput(webView, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+    }
+
     @JavascriptInterface fun sendChat(text: String) {
       val key = getActiveKey(); val onlineCapable = hasAnyKey()
       if (!onlineCapable) {
         val off = offlineTools.tryDirectFallback(text)
-        if (off == null) { mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }; return }
+        if (off == null) {
+          callJs("window.onAiReply(\"Add an AI key in Settings for full chat!\", false); window.onAiStateChange('IDLE');")
+          mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
+          return
+        }
         val emo = GeminiHelper.detectEmotion("$text $off")
         callJs("window.onEmotionChange(${JSONObject.quote(emo)}); window.onAiReply(${JSONObject.quote(off)}, false); window.onAiStateChange('SPEAKING');")
         mainHandler.post { voiceEngine.speak(off, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
         return
       }
       Thread {
-        val r = geminiHelper.sendMessage(key, text)
-        val emo = GeminiHelper.detectEmotion("$text $r")
-        callJs("window.onEmotionChange(${JSONObject.quote(emo)}); window.onAiReply(${JSONObject.quote(r)}, false); window.onAiStateChange('SPEAKING');")
-        mainHandler.post { voiceEngine.speak(r, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
+        try {
+          val r = geminiHelper.sendMessage(key, text)
+          val emo = GeminiHelper.detectEmotion("$text $r")
+          callJs("window.onEmotionChange(${JSONObject.quote(emo)}); window.onAiReply(${JSONObject.quote(r)}, false); window.onAiStateChange('SPEAKING');")
+          mainHandler.post { voiceEngine.speak(r, allowBargeIn = false) { callJs("window.onAiStateChange('IDLE')") } }
+        } catch (t: Throwable) {
+          val err = "Error: ${t.localizedMessage ?: "Something went wrong"}"
+          callJs("window.onAiReply(${JSONObject.quote(err)}, false); window.onAiStateChange('IDLE');")
+        }
       }.start()
     }
     @JavascriptInterface fun sendImageChat(text: String, b64: String, mime: String) {
