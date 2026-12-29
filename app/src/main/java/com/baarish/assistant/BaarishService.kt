@@ -18,15 +18,11 @@ import android.media.ToneGenerator
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
-import android.speech.RecognitionListener as AndroidSpeechListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -60,41 +56,37 @@ class BaarishService : Service() {
   private lateinit var gemini: GeminiHelper
   private lateinit var offlineTools: PhoneTools
   private lateinit var voice: VoiceEngine
-  private var stt: SpeechRecognizer? = null
   private var wm: WindowManager? = null
   private var edgeView: EdgeGlowView? = null
   private var edgeParams: WindowManager.LayoutParams? = null
   private var popGirl: AnimePopupView? = null
   @Volatile private var waking = false
-  private var inOverlay = false
+  @Volatile private var inOverlay = false
+  @Volatile private var voskMode = "WAKE"
+  private var ignoreEchoUntil = 0L
   private var silCnt = 0
-  private var sttBusyCount = 0
-  private var voskRetryCount = 0
-  private var sttBrokenInBg = false
   private var lastNotif = 0L
 
   private val vListener = object : VoskListener {
-    override fun onPartialResult(h: String?) = checkWake(h, "partial", false)
-    override fun onResult(h: String?) = checkWake(h, "text", true)
-    override fun onFinalResult(h: String?) = checkWake(h, "text", true)
+    override fun onPartialResult(h: String?) {
+      if (inOverlay) {
+        if (voskMode == "CMD" && !h.isNullOrEmpty()) {
+          val p = try { JSONObject(h).optString("partial", "").trim() } catch (_: Exception) { "" }
+          if (p.isNotEmpty()) { silCnt = 0; setNotif("🎤 Hearing: \"$p\"") }
+        }
+        return
+      }
+      checkWake(h, "partial", false)
+    }
+    override fun onResult(h: String?) {
+      if (inOverlay) handleOverlayCmd(h) else checkWake(h, "text", true)
+    }
+    override fun onFinalResult(h: String?) {
+      if (inOverlay) handleOverlayCmd(h) else checkWake(h, "text", true)
+    }
     override fun onError(e: Exception?) {
       stopVosk(); setNotif("Mic retrying...")
-      if (isRunning && !waking && !inOverlay) mh.postDelayed({ startVosk() }, 900)
-    }
-    override fun onTimeout() {}
-  }
-
-  private val cmdVoskListener = object : VoskListener {
-    override fun onPartialResult(h: String?) {
-      if (!h.isNullOrEmpty() && try { JSONObject(h).optString("partial", "").isNotBlank() } catch (_: Exception) { false }) silCnt = 0
-    }
-    override fun onResult(h: String?) = handleVoskCmd(h)
-    override fun onFinalResult(h: String?) = handleVoskCmd(h)
-    override fun onError(e: Exception?) {
-      stopVosk()
-      if (inOverlay) {
-        silCnt++; if (silCnt >= 3) { inOverlay = false; speakBg("Going back to sleep.", true) } else mh.postDelayed({ listenVoskOffline() }, 450)
-      }
+      if (isRunning && (!waking || inOverlay)) mh.postDelayed({ startVosk(); if (inOverlay && voskMode == "CMD") voskSvc?.setPause(false) }, 600)
     }
     override fun onTimeout() {}
   }
@@ -108,7 +100,7 @@ class BaarishService : Service() {
     offlineTools = PhoneTools(this)
     voice = VoiceEngine(this).apply {
       onSpeechWord = { popGirl?.pulseMouth() }
-      onBargeIn = { if (inOverlay) mh.post { playChime(); listenBg() } }
+      onBargeIn = { if (inOverlay) mh.post { playChime(); listenInOverlay() } }
     }
     wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
   }
@@ -117,21 +109,21 @@ class BaarishService : Service() {
     when (intent?.action) {
       ACTION_STOP -> { isRunning = false; endOverlay(); stopVosk(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
       ACTION_PAUSE -> { endOverlay(); stopVosk(); return START_STICKY }
-      ACTION_RESUME -> { waking = false; if (!inOverlay) startVosk(); return START_STICKY }
+      ACTION_RESUME -> { waking = false; if (!inOverlay) { voskMode = "WAKE"; startVosk(); voskSvc?.setPause(false) }; return START_STICKY }
       ACTION_REMINDER -> {
         val prompt = intent.getStringExtra("reminder_prompt") ?: "You have a reminder."
         val n = mkNotif("Reminder active...")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
-        isRunning = true; waking = true; stopVosk()
+        isRunning = true; waking = true; voskSvc?.setPause(true)
         if (Settings.canDrawOverlays(this)) {
-          mh.post { inOverlay = true; silCnt = 0; showGirlOverlay(); setEmotion("CARING"); speakBg(prompt, false) }
+          mh.post { inOverlay = true; voskMode = "BUSY"; silCnt = 0; showGirlOverlay(); setEmotion("CARING"); speakBg(prompt, false) }
         } else launchFull()
         return START_STICKY
       }
       else -> {
         val n = mkNotif("Starting 'Rain / Ash / Baby / Bro / Hi'...")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
-        isRunning = true; waking = false; initVosk(); return START_STICKY
+        isRunning = true; waking = false; voskMode = "WAKE"; initVosk(); return START_STICKY
       }
     }
   }
@@ -156,13 +148,23 @@ class BaarishService : Service() {
 
   @Synchronized private fun startVosk() {
     val m = model ?: return
-    if (voskSvc != null || inOverlay) return
+    if (voskSvc != null) return
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-    try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain', 'Ash', 'Baby', 'Bro', or 'Hi'") }
-    catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
+    try {
+      voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }
+      if (!inOverlay) setNotif("✅ Active: Say 'Rain', 'Ash', 'Baby', 'Bro', or 'Hi'")
+    } catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
   }
 
   @Synchronized private fun stopVosk() { try { voskSvc?.stop(); voskSvc?.shutdown() } catch (_: Exception) {} finally { voskSvc = null } }
+
+  private fun isWakePhrase(txt: String): Boolean {
+    val phrases = listOf("hey rain", "hey reign", "hi rain", "hey ash", "hi ash", "ok ash", "hey baby", "ok baby", "hi baby",
+      "hey bro", "ok bro", "hi bro", "hi baarish", "hey baarish", "hey barish", "baarish", "barish", "bareesh",
+      "bi racial", "biracial", "riches", "bearish", "hey irish")
+    val exactWords = setOf("rain", "reign", "rane", "ash", "baby", "babies", "bro", "grow", "pro", "hi")
+    return phrases.any { txt.contains(it) } || txt.split(Regex("\\s+")).any { it in exactWords }
+  }
 
   private fun checkWake(jsonStr: String?, key: String, isFinal: Boolean) {
     if (jsonStr.isNullOrEmpty() || waking || inOverlay) return
@@ -171,18 +173,15 @@ class BaarishService : Service() {
     lastHeardDebug = txt
     val now = System.currentTimeMillis()
     if (isFinal || now - lastNotif > 1500) { lastNotif = now; setNotif("✅ Active (Heard: \"$txt\")") }
-    val phrases = listOf("hey rain", "hey reign", "hi rain", "hey ash", "hi ash", "ok ash", "hey baby", "ok baby", "hi baby",
-      "hey bro", "ok bro", "hi bro", "hi baarish", "hey baarish", "hey barish", "baarish", "barish", "bareesh",
-      "bi racial", "biracial", "riches", "bearish", "hey irish")
-    val exactWords = setOf("rain", "reign", "rane", "ash", "baby", "babies", "bro", "grow", "pro", "hi")
-    if (phrases.any { txt.contains(it) } || txt.split(Regex("\\s+")).any { it in exactWords }) triggerWake()
+    if (isWakePhrase(txt)) triggerWake()
   }
 
   private fun triggerWake() {
-    waking = true; stopVosk()
+    waking = true; voskMode = "BUSY"; voskSvc?.setPause(true)
+    ignoreEchoUntil = System.currentTimeMillis() + 1400L
     val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
     if (!km.isKeyguardLocked && Settings.canDrawOverlays(this)) { mh.post { startOverlay() }; return }
-    launchFull()
+    stopVosk(); launchFull()
   }
 
   private fun launchFull() {
@@ -195,7 +194,7 @@ class BaarishService : Service() {
     val pi = PendingIntent.getActivity(this, 0, wi, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val n = NotificationCompat.Builder(this, "wk_ch").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Baarish is listening").setContentText("Tap to open").setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setFullScreenIntent(pi, true).setAutoCancel(true).build()
     getSystemService(NotificationManager::class.java).notify(102, n)
-    try { (BaarishAccessibilityService.instance ?: this).startActivity(wi) } catch (_: Exception) { waking = false; startVosk() }
+    try { (BaarishAccessibilityService.instance ?: this).startActivity(wi) } catch (_: Exception) { waking = false; voskMode = "WAKE"; startVosk() }
   }
   private fun isOnline(): Boolean {
     val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -249,110 +248,53 @@ class BaarishService : Service() {
   private fun playChime() { try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {} }
 
   private fun startOverlay() {
-    inOverlay = true; silCnt = 0; sttBusyCount = 0; voskRetryCount = 0; sttBrokenInBg = false
+    inOverlay = true; voskMode = "BUSY"; silCnt = 0
     showGirlOverlay(); setEmotion("CARING")
     speakBg(getGreeting(), false)
   }
 
   private fun speakBg(text: String, stopAfter: Boolean) {
     val clean = text.replace("*", "").replace("#", "")
+    voskMode = "BUSY"; voskSvc?.setPause(true)
     setState("SPEAKING")
     voice.speak(clean, allowBargeIn = !stopAfter) {
-      mh.post { if (stopAfter || !inOverlay) finishOverlay() else listenBg() }
+      mh.post { if (stopAfter || !inOverlay) finishOverlay() else listenInOverlay() }
     }
   }
-  private fun listenBg() {
+  private fun listenInOverlay() {
     if (!inOverlay) return
-    if ((sttBrokenInBg || !isOnline() || !SpeechRecognizer.isRecognitionAvailable(this)) && model != null) {
-      mh.postDelayed({ if (inOverlay) listenVoskOffline() }, 350)
-      return
-    }
+    voskMode = "CMD"
     setState("LISTENING")
+    setNotif("🎤 Listening for your command...")
+    if (voskSvc == null) startVosk()
     mh.postDelayed({
-      if (!inOverlay) return@postDelayed
-      dropStt(); stopVosk()
-      try {
-        stt = SpeechRecognizer.createSpeechRecognizer(this).apply {
-          setRecognitionListener(object : AndroidSpeechListener {
-            override fun onReadyForSpeech(p: Bundle?) { sttBusyCount = 0 }
-            override fun onBeginningOfSpeech() {}
-            override fun onBufferReceived(b: ByteArray?) {}
-            override fun onPartialResults(p: Bundle?) {}
-            override fun onEvent(e: Int, p: Bundle?) {}
-            override fun onRmsChanged(r: Float) {}
-            override fun onEndOfSpeech() { setState("THINKING") }
-            override fun onError(err: Int) {
-              if (!inOverlay) return
-              when (err) {
-                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                  silCnt++
-                  if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) }
-                  else { playChime(); listenBg() }
-                }
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
-                  sttBusyCount++
-                  if (sttBusyCount <= 2) mh.postDelayed({ listenBg() }, 400)
-                  else { sttBrokenInBg = true; listenVoskOffline() }
-                }
-                else -> {
-                  sttBrokenInBg = true
-                  if (model != null) listenVoskOffline()
-                  else { Toast.makeText(this@BaarishService, "Voice error $err", Toast.LENGTH_SHORT).show(); endOverlay(); launchFull() }
-                }
-              }
-            }
-            override fun onResults(results: Bundle?) {
-              if (!inOverlay) return
-              sttBusyCount = 0
-              val u = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim() ?: ""
-              if (u.isEmpty()) { silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else listenBg(); return }
-              processHeardCommand(u, fromVosk = false)
-            }
-          })
-        }
-        val lang = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("speech_lang", "en-IN") ?: "en-IN"
-        val ri = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-        }
-        stt?.startListening(ri)
-      } catch (_: Exception) {
-        sttBrokenInBg = true
-        if (model != null) listenVoskOffline() else { endOverlay(); launchFull() }
-      }
-    }, 400)
-  }
-  private fun listenVoskOffline() {
-    if (!inOverlay) return
-    val m = model ?: run { speakBg("Offline voice model is loading.", true); return }
-    dropStt(); stopVosk(); setState("LISTENING"); setNotif("🎤 Listening (Vosk)...")
-    mh.postDelayed({
-      if (!inOverlay) return@postDelayed
-      try {
-        voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(cmdVoskListener) }
-        voskRetryCount = 0
-      } catch (_: Exception) {
-        voskRetryCount++
-        if (voskRetryCount <= 3) mh.postDelayed({ listenVoskOffline() }, 450)
-        else { Toast.makeText(this@BaarishService, "Mic busy — tap Baarish to speak", Toast.LENGTH_SHORT).show(); endOverlay(); launchFull() }
-      }
-    }, 450)
+      if (inOverlay && voskMode == "CMD") voskSvc?.setPause(false)
+    }, 180)
   }
 
-  private fun handleVoskCmd(jsonStr: String?) {
-    if (!inOverlay || jsonStr.isNullOrEmpty()) return
+  private fun handleOverlayCmd(jsonStr: String?) {
+    if (!inOverlay || voskMode != "CMD" || jsonStr.isNullOrEmpty()) return
     val txt = try { JSONObject(jsonStr).optString("text", "").trim() } catch (_: Exception) { "" }
     if (txt.isEmpty()) {
-      silCnt++; if (silCnt >= 3) { stopVosk(); inOverlay = false; speakBg("Going back to sleep.", true) }
+      silCnt++
+      if (silCnt >= 3) {
+        voskMode = "BUSY"; voskSvc?.setPause(true)
+        inOverlay = false; speakBg("Going back to sleep.", true)
+      }
       return
     }
-    stopVosk()
-    processHeardCommand(txt, fromVosk = true)
+    val wakeOnlyWords = setOf("hey", "hi", "ok", "rain", "reign", "rane", "ash", "baby", "babies", "bro", "grow", "pro", "baarish", "barish", "bareesh", "irish")
+    if (System.currentTimeMillis() < ignoreEchoUntil && txt.lowercase().split(Regex("\\s+")).all { it in wakeOnlyWords }) {
+      return
+    }
+    voskMode = "BUSY"; voskSvc?.setPause(true)
+    lastHeardDebug = txt
+    processHeardCommand(txt)
   }
 
-  private fun processHeardCommand(rawU: String, fromVosk: Boolean) {
+  private fun processHeardCommand(rawU: String) {
     if (!inOverlay) return
-    val u = if (fromVosk) normalizeSpokenNumbers(rawU) else rawU
+    val u = normalizeSpokenNumbers(rawU)
     silCnt = 0; setState("THINKING"); setEmotion(GeminiHelper.detectEmotion(u))
     val l = u.lowercase()
     if (l in listOf("bye", "goodbye", "stop", "exit") || l.contains("bye baarish") || l.contains("that's all")) {
@@ -375,8 +317,20 @@ class BaarishService : Service() {
       }
     }.start()
   }
-  private fun finishOverlay() { endOverlay(); waking = false; if (isRunning) startVosk() }
-  private fun endOverlay() { inOverlay = false; voice.stop(); dropStt(); stopVosk(); hideGirlOverlay() }
+  private fun finishOverlay() {
+    inOverlay = false; voskMode = "WAKE"
+    voice.stop(); hideGirlOverlay(); waking = false
+    if (isRunning) {
+      if (voskSvc == null) startVosk()
+      voskSvc?.setPause(false)
+      setNotif("✅ Active: Say 'Rain', 'Ash', 'Baby', 'Bro', or 'Hi'")
+    }
+  }
+
+  private fun endOverlay() {
+    inOverlay = false; voskMode = "WAKE"
+    voice.stop(); hideGirlOverlay()
+  }
 
   private fun showGirlOverlay() {
     if (popGirl != null || !Settings.canDrawOverlays(this)) return
@@ -404,7 +358,7 @@ class BaarishService : Service() {
           true
         }
         MotionEvent.ACTION_UP -> {
-          if (!drag) { if (popGirl?.state == "SPEAKING") { voice.stop(); playChime(); listenBg() } else finishOverlay() }
+          if (!drag) { if (popGirl?.state == "SPEAKING") { voice.stop(); playChime(); listenInOverlay() } else finishOverlay() }
           true
         }
         else -> false
@@ -436,7 +390,6 @@ class BaarishService : Service() {
     }
   }
 
-  private fun dropStt() { try { stt?.destroy() } catch (_: Exception) {} finally { stt = null } }
   private fun setNotif(t: String) { if (isRunning) try { getSystemService(NotificationManager::class.java).notify(101, mkNotif(t)) } catch (_: Exception) {} }
 
   private fun mkNotif(t: String): Notification {
@@ -455,4 +408,3 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
-  
