@@ -68,6 +68,7 @@ class BaarishService : Service() {
   @Volatile private var waking = false
   private var inOverlay = false
   private var silCnt = 0
+  private var sttBusyCount = 0
   private var lastNotif = 0L
 
   private val vListener = object : VoskListener {
@@ -103,7 +104,7 @@ class BaarishService : Service() {
     offlineTools = PhoneTools(this)
     voice = VoiceEngine(this).apply {
       onSpeechWord = { popGirl?.pulseMouth() }
-      onBargeIn = { if (inOverlay) { playChime(); listenBg() } }
+      onBargeIn = { if (inOverlay) mh.post { playChime(); listenBg() } }
     }
     wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
   }
@@ -244,65 +245,81 @@ class BaarishService : Service() {
   private fun playChime() { try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {} }
 
   private fun startOverlay() {
-    inOverlay = true; silCnt = 0; showGirlOverlay(); setEmotion("CARING")
+    inOverlay = true; silCnt = 0; sttBusyCount = 0; showGirlOverlay(); setEmotion("CARING")
     speakBg(getGreeting(), false)
   }
 
   private fun speakBg(text: String, stopAfter: Boolean) {
     val clean = text.replace("*", "").replace("#", "")
     setState("SPEAKING")
-    voice.speak(clean, allowBargeIn = !stopAfter) { if (stopAfter || !inOverlay) finishOverlay() else listenBg() }
+    voice.speak(clean, allowBargeIn = !stopAfter) {
+      mh.post { if (stopAfter || !inOverlay) finishOverlay() else listenBg() }
+    }
   }
   private fun listenBg() {
     if (!inOverlay) return
-    if (!isOnline() && model != null) { listenVoskOffline(); return }
-    setState("LISTENING"); dropStt(); stopVosk()
+    if ((!isOnline() || !SpeechRecognizer.isRecognitionAvailable(this)) && model != null) {
+      listenVoskOffline(); return
+    }
+    setState("LISTENING")
     mh.postDelayed({
       if (!inOverlay) return@postDelayed
-      stt = SpeechRecognizer.createSpeechRecognizer(this).apply {
-        setRecognitionListener(object : AndroidSpeechListener {
-          override fun onReadyForSpeech(p: Bundle?) {}
-          override fun onBeginningOfSpeech() {}
-          override fun onBufferReceived(b: ByteArray?) {}
-          override fun onPartialResults(p: Bundle?) {}
-          override fun onEvent(e: Int, p: Bundle?) {}
-          override fun onRmsChanged(r: Float) {}
-          override fun onEndOfSpeech() { setState("THINKING") }
-          override fun onError(err: Int) {
-            if (!inOverlay) return
-            when (err) {
-              SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else { playChime(); listenBg() }
+      dropStt(); stopVosk()
+      try {
+        stt = SpeechRecognizer.createSpeechRecognizer(this).apply {
+          setRecognitionListener(object : AndroidSpeechListener {
+            override fun onReadyForSpeech(p: Bundle?) { sttBusyCount = 0 }
+            override fun onBeginningOfSpeech() {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onPartialResults(p: Bundle?) {}
+            override fun onEvent(e: Int, p: Bundle?) {}
+            override fun onRmsChanged(r: Float) {}
+            override fun onEndOfSpeech() { setState("THINKING") }
+            override fun onError(err: Int) {
+              if (!inOverlay) return
+              when (err) {
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                  silCnt++
+                  if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) }
+                  else { playChime(); listenBg() }
+                }
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                  sttBusyCount++
+                  if (sttBusyCount <= 2) mh.postDelayed({ listenBg() }, 350)
+                  else if (model != null) mh.postDelayed({ listenVoskOffline() }, 250)
+                  else { endOverlay(); launchFull() }
+                }
+                else -> {
+                  if (model != null) mh.postDelayed({ listenVoskOffline() }, 250)
+                  else { endOverlay(); launchFull() }
+                }
               }
-              SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_CLIENT -> {
-                if (model != null) listenVoskOffline() else { endOverlay(); launchFull() }
-              }
-              SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> listenBg()
-              else -> if (model != null && !isOnline()) listenVoskOffline() else { endOverlay(); launchFull() }
             }
-          }
-          override fun onResults(results: Bundle?) {
-            if (!inOverlay) return
-            val u = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim() ?: ""
-            if (u.isEmpty()) { silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else listenBg(); return }
-            processHeardCommand(u, fromVosk = false)
-          }
-        })
+            override fun onResults(results: Bundle?) {
+              if (!inOverlay) return
+              sttBusyCount = 0
+              val u = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim() ?: ""
+              if (u.isEmpty()) { silCnt++; if (silCnt >= 2) { inOverlay = false; speakBg("Going back to sleep.", true) } else listenBg(); return }
+              processHeardCommand(u, fromVosk = false)
+            }
+          })
+        }
+        val lang = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("speech_lang", "en-IN") ?: "en-IN"
+        val ri = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+          putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 750L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
+        }
+        stt?.startListening(ri)
+      } catch (_: Exception) {
+        if (model != null) listenVoskOffline() else { endOverlay(); launchFull() }
       }
-      val lang = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE).getString("speech_lang", "en-IN") ?: "en-IN"
-      val ri = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 750L); putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
-      }
-      stt?.startListening(ri)
-    }, 100)
+    }, 280)
   }
-
   @Synchronized
   private fun listenVoskOffline() {
     if (!inOverlay) return
     val m = model ?: run { speakBg("Offline voice model is loading.", true); return }
-    dropStt(); stopVosk(); setState("LISTENING")
+    dropStt(); stopVosk(); setState("LISTENING"); setNotif("🎤 Overlay listening (Vosk)...")
     try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(cmdVoskListener) } }
     catch (_: Exception) { endOverlay(); launchFull() }
   }
@@ -317,6 +334,7 @@ class BaarishService : Service() {
     stopVosk()
     processHeardCommand(txt, fromVosk = true)
   }
+
   private fun processHeardCommand(rawU: String, fromVosk: Boolean) {
     if (!inOverlay) return
     val u = if (fromVosk) normalizeSpokenNumbers(rawU) else rawU
@@ -342,7 +360,6 @@ class BaarishService : Service() {
       }
     }.start()
   }
-
   private fun finishOverlay() { endOverlay(); waking = false; if (isRunning) startVosk() }
   private fun endOverlay() { inOverlay = false; voice.stop(); dropStt(); stopVosk(); hideGirlOverlay() }
 
@@ -381,6 +398,7 @@ class BaarishService : Service() {
     popGirl = girl
     try { wm?.addView(girl, p); setState("LISTENING") } catch (_: Exception) { popGirl = null }
   }
+
   private fun setState(st: String) {
     mh.post {
       popGirl?.state = st; edgeView?.state = st
@@ -394,7 +412,6 @@ class BaarishService : Service() {
       }
     }
   }
-
   private fun setEmotion(em: String) { mh.post { popGirl?.emotion = em; edgeView?.emotion = em } }
 
   private fun hideGirlOverlay() {
@@ -423,4 +440,3 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
-  
