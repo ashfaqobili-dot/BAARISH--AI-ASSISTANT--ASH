@@ -74,7 +74,7 @@ Powered by **`BaarishAccessibilityService.kt`** (app-aware UI tree, smart contai
 
 ## 💬 Example Voice Commands
 
-- **Offline / Instant:** *"Call speed dial Naresh"*, *"Set timer for 5 minutes"*, *"Spent 150 on coffee"*, *"Naresh owes me 500"*, *"Start study mode for 45 minutes"*, *"Sleep mode"*
+- **Offline / Instant:** *"Call speed dial ashfaq"*, *"Set timer for 5 minutes"*, *"Spent 150 on coffee"*, *"Naresh owes me 500"*, *"Start study mode for 45 minutes"*, *"Sleep mode"*
 - **Social & Apps:** *"Catch me up on WhatsApp"*, *"Upload a WhatsApp status"*, *"Next reel"*, *"Like this reel"*, *"Check my unread Gmail"*, *"Find best biryani near me on Maps"*
 - **Screen Vision:** *"What's on my screen?"*, *"Solve this question on screen"*
 
