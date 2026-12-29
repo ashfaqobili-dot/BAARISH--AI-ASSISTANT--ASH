@@ -6,51 +6,28 @@
   <title>Connect Baarish AI</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    body { min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: radial-gradient(circle at top, #0f172a, #030612); color: #f8fafc; padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-x: hidden; }
-    .stage { height: 148px; border-radius: 22px; background: linear-gradient(145deg, rgba(15,23,42,0.9), rgba(30,27,75,0.65)); border: 1px solid rgba(56,189,248,0.3); position: relative; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; gap: 8px; padding-bottom: 10px; box-shadow: 0 0 24px rgba(56,189,248,0.16); }
-    .blob { position: relative; display: flex; flex-direction: column; align-items: center; transition: transform 0.35s cubic-bezier(.34,1.56,.64,1); animation: dropIn 0.7s cubic-bezier(.34,1.56,.64,1) backwards; }
-    .b1 { width: 52px; height: 96px; border-radius: 18px 18px 8px 8px; background: linear-gradient(180deg, #7c3aed, #4f46e5); animation-delay: 0.05s; }
-    .b2 { width: 46px; height: 112px; border-radius: 24px 24px 8px 8px; background: linear-gradient(180deg, #ec4899, #be185d); animation-delay: 0.14s; }
-    .b3 { width: 62px; height: 54px; border-radius: 40px 40px 8px 8px; background: linear-gradient(180deg, #22d3ee, #0284c7); animation-delay: 0.22s; }
-    .b4 { width: 42px; height: 68px; border-radius: 22px 22px 8px 8px; background: linear-gradient(180deg, #facc15, #ea580c); animation-delay: 0.3s; }
-    @keyframes dropIn { from { transform: translateY(-160px) scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
-    .eyes { display: flex; gap: 6px; margin-top: 18px; transition: transform 0.2s ease; }
-    .b3 .eyes { margin-top: 14px; }
-    .eye { width: 11px; height: 11px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; transition: height 0.15s; }
-    .pupil { width: 5px; height: 5px; border-radius: 50%; background: #0f172a; transition: transform 0.15s ease; }
-    .mouth { width: 10px; height: 5px; border-bottom: 2px solid #fff; border-radius: 0 0 10px 10px; margin-top: 5px; transition: all 0.2s; }
-    .stage.shy .pupil { transform: translateX(-4px) translateY(-2px); }
-    .stage.shy .eye { height: 3px; border-radius: 4px; }
-    .stage.peek .pupil { transform: translateX(3px) translateY(2px); }
-    .stage.happy .blob { transform: translateY(-8px) scale(1.05); }
-    .stage.happy .mouth { height: 8px; background: #fff; border-radius: 0 0 12px 12px; }
-    .card { background: rgba(14,21,45,0.78); backdrop-filter: blur(16px); border: 1px solid rgba(99,102,241,0.3); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    h1 { font-size: 20px; text-align: center; background: linear-gradient(90deg, #fff, #22d3ee, #ec4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .sub { font-size: 12px; color: #94a3b8; text-align: center; }
+    body { min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px 16px; display: flex; flex-direction: column; justify-content: center; }
+    .card { width: 100%; max-width: 460px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 18px; padding: 20px 16px; display: flex; flex-direction: column; gap: 12px; }
+    h1 { font-size: 20px; font-weight: 600; text-align: center; color: #f1f5f9; }
+    .sub { font-size: 12.5px; color: #94a3b8; text-align: center; margin-top: -4px; }
     .prov-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-    .prov-btn { padding: 9px 4px; border-radius: 12px; border: 1px solid rgba(99,102,241,0.3); background: rgba(15,23,42,0.7); color: #cbd5e1; font-size: 11px; font-weight: 600; }
-    .prov-btn.active { background: linear-gradient(135deg, #2563eb, #a855f7); color: #fff; border-color: #38bdf8; }
+    .prov-btn { padding: 9px 4px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #94a3b8; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+    .prov-btn.active { background: #334155; color: #f8fafc; border-color: #64748b; }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-    .chip { padding: 5px 10px; border-radius: 99px; background: rgba(30,41,59,0.8); border: 1px solid rgba(56,189,248,0.28); color: #7dd3fc; font-size: 11px; }
+    .chip { padding: 5px 10px; border-radius: 99px; background: #0f172a; border: 1px solid #334155; color: #cbd5e1; font-size: 11px; cursor: pointer; }
     .in-wrap { position: relative; display: flex; align-items: center; }
-    input { width: 100%; padding: 11px 40px 11px 12px; border-radius: 12px; border: 1px solid rgba(99,102,241,0.35); background: rgba(2,6,23,0.7); color: #fff; font-size: 13px; outline: none; }
-    input:focus { border-color: #22d3ee; box-shadow: 0 0 10px rgba(34,211,238,0.25); }
-    .eye-btn { position: absolute; right: 10px; background: none; border: none; font-size: 17px; color: #94a3b8; }
-    .btn { width: 100%; padding: 12px; border-radius: 14px; border: none; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
-    .btn-save { background: linear-gradient(135deg, #10b981, #0284c7); }
-    .btn-oauth { background: linear-gradient(135deg, #0ea5e9, #ec4899); font-size: 13px; }
-    .btn-sec { background: rgba(30,41,59,0.85); border: 1px solid rgba(99,102,241,0.3); font-size: 12px; color: #e2e8f0; }
+    input { width: 100%; padding: 11px 40px 11px 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f1f5f9; font-size: 13px; outline: none; }
+    input:focus { border-color: #64748b; }
+    .eye-btn { position: absolute; right: 10px; background: none; border: none; font-size: 16px; color: #94a3b8; cursor: pointer; }
+    .btn { width: 100%; padding: 12px; border-radius: 12px; border: none; color: #f8fafc; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+    .btn-save { background: #2e5a88; }
+    .btn-oauth { background: #334155; border: 1px solid #475569; font-size: 13px; }
+    .btn-sec { background: #0f172a; border: 1px solid #334155; font-size: 12px; color: #cbd5e1; }
   </style>
-</head>
+  </head>
 <body>
-  <div id="stage" class="stage">
-    <div class="blob b3"><div class="eyes"><div class="eye"><div class="pupil"></div></div><div class="eye"><div class="pupil"></div></div></div><div class="mouth"></div></div>
-    <div class="blob b1"><div class="eyes"><div class="eye"><div class="pupil"></div></div><div class="eye"><div class="pupil"></div></div></div><div class="mouth"></div></div>
-    <div class="blob b2"><div class="eyes"><div class="eye"><div class="pupil"></div></div><div class="eye"><div class="pupil"></div></div></div><div class="mouth"></div></div>
-    <div class="blob b4"><div class="eyes"><div class="eye"><div class="pupil"></div></div><div class="eye"><div class="pupil"></div></div></div><div class="mouth"></div></div>
-  </div>
   <div class="card">
-    <h1>Welcome Back!</h1>
+    <h1>Connect Baarish AI</h1>
     <p id="provInfo" class="sub">Connect Google AI, ChatGPT, OpenRouter, or Groq</p>
     <div class="prov-row">
       <button class="prov-btn" data-p="gemini" onclick="pickProv('gemini')">Google AI</button>
@@ -59,11 +36,11 @@
       <button class="prov-btn" data-p="groq" onclick="pickProv('groq')">Groq</button>
     </div>
     <div id="chips" class="chips"></div>
-    <div class="in-wrap"><input id="etModel" type="text" placeholder="Model ID" onfocus="lookBox(true)" oninput="lookBox(true)" onblur="lookBox(false)" /></div>
-    <div class="in-wrap"><input id="etKey" type="password" placeholder="Paste API Key here" onfocus="keyFocus()" oninput="keyFocus()" onblur="lookBox(false)" /><button class="eye-btn" onclick="toggleEye()">👁️</button></div>
-    <button class="btn btn-save" onclick="saveNow()">✨ Save & Launch Baarish</button>
-    <button id="btnOAuth" class="btn btn-oauth" onclick="oauthNow()">🌐 1-Tap Sign In (OpenRouter • Google/GitHub)</button>
-    <button class="btn btn-sec" onclick="bridge?.openKeyPortal(curProv)">🔑 Get Free API Key in Chrome</button>
+    <div class="in-wrap"><input id="etModel" type="text" placeholder="Model ID" /></div>
+    <div class="in-wrap"><input id="etKey" type="password" placeholder="Paste API Key here" /><button class="eye-btn" onclick="toggleEye()">👁️</button></div>
+    <button class="btn btn-save" onclick="saveNow()">Save & Launch Baarish</button>
+    <button id="btnOAuth" class="btn btn-oauth" onclick="oauthNow()">1-Tap Sign In (OpenRouter • Google/GitHub)</button>
+    <button class="btn btn-sec" onclick="bridge?.openKeyPortal(curProv)">Get Free API Key in Chrome</button>
   </div>
   <script>
     const bridge = window.ConnectBridge || null;
@@ -81,7 +58,7 @@
       const ch = document.getElementById("chips"); ch.innerHTML = "";
       c.list.forEach(m => {
         const b = document.createElement("button"); b.className = "chip"; b.textContent = m.split("/").pop();
-        b.onclick = () => { document.getElementById("etModel").value = m; bounceHappy(); };
+        b.onclick = () => { document.getElementById("etModel").value = m; };
         ch.appendChild(b);
       });
       if (bridge) {
@@ -89,13 +66,10 @@
         catch (_) { document.getElementById("etModel").value = c.def; }
       } else document.getElementById("etModel").value = c.def;
     }
-    function lookBox(active) { const s = document.getElementById("stage"); s.classList.remove("shy", "peek"); if (active) s.classList.add("peek"); }
-    function keyFocus() { const s = document.getElementById("stage"); s.classList.remove("shy", "peek"); s.classList.add(keyShown ? "peek" : "shy"); }
-    function toggleEye() { keyShown = !keyShown; document.getElementById("etKey").type = keyShown ? "text" : "password"; keyFocus(); }
-    function bounceHappy() { const s = document.getElementById("stage"); s.classList.remove("shy", "peek"); s.classList.add("happy"); setTimeout(() => s.classList.remove("happy"), 700); }
-    function saveNow() { bounceHappy(); const m = document.getElementById("etModel").value.trim(), k = document.getElementById("etKey").value.trim(); setTimeout(() => bridge?.saveManual(curProv, m, k), 260); }
-    function oauthNow() { bounceHappy(); document.getElementById("btnOAuth").textContent = "Waiting for Chrome sign-in..."; bridge?.startOAuth(); }
-    window.onOAuthDone = (msg, ok) => { document.getElementById("btnOAuth").textContent = "🌐 1-Tap Sign In (OpenRouter • Google/GitHub)"; if (ok) bounceHappy(); };
+    function toggleEye() { keyShown = !keyShown; document.getElementById("etKey").type = keyShown ? "text" : "password"; }
+    function saveNow() { bridge?.saveManual(curProv, document.getElementById("etModel").value.trim(), document.getElementById("etKey").value.trim()); }
+    function oauthNow() { document.getElementById("btnOAuth").textContent = "Waiting for Chrome sign-in..."; bridge?.startOAuth(); }
+    window.onOAuthDone = (msg, ok) => { document.getElementById("btnOAuth").textContent = "1-Tap Sign In (OpenRouter • Google/GitHub)"; };
     window.addEventListener("DOMContentLoaded", () => { if (bridge) curProv = bridge.getActiveProvider() || "gemini"; pickProv(curProv); });
   </script>
 </body>
