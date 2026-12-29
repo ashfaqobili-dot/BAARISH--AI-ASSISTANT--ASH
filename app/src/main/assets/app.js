@@ -11,6 +11,8 @@ let lastUserPrompt = "";
 let pendingPhoto = null;
 let chats = JSON.parse(localStorage.getItem("baarish_chats") || "[]");
 let activeChatId = null;
+let neuralNodes = [];
+let ptrX = -999, ptrY = -999;
 
 function injectSciFiTheme() {
   if (document.getElementById("scifiCss")) return;
@@ -18,6 +20,19 @@ function injectSciFiTheme() {
   st.id = "scifiCss";
   st.textContent = `
     body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:0; background:repeating-linear-gradient(0deg, rgba(56,189,248,0.025) 0px, rgba(56,189,248,0.025) 1px, transparent 1px, transparent 4px); }
+    .cyber-grid-bg { position:fixed; inset:0; pointer-events:none; z-index:0; background-image:linear-gradient(rgba(34,211,238,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,0.045) 1px, transparent 1px); background-size:34px 34px; mask-image:radial-gradient(circle at 50% 45%, #000 30%, transparent 82%); -webkit-mask-image:radial-gradient(circle at 50% 45%, #000 30%, transparent 82%); }
+    #neuralBgCanvas { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; opacity:0.85; }
+    body.light-theme #neuralBgCanvas, body.light-theme .cyber-grid-bg { opacity:0.15; }
+    .quick-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:10px 6px 4px; animation:fadeIn 0.3s ease; }
+    .q-chip { padding:7px 12px; border-radius:99px; font-size:12px; font-weight:600; color:#e2e8f0; background:rgba(15,23,42,0.72); border:1px solid rgba(56,189,248,0.35); box-shadow:0 0 12px rgba(34,211,238,0.12); cursor:pointer; }
+    .q-chip:active { transform:scale(0.96); }
+    .hero.compact ~ .quick-chips { display:none !important; }
+    .diag-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .diag-pill { padding:8px 10px; border-radius:12px; font-size:11.5px; font-weight:600; background:rgba(15,23,42,0.62); border:1px solid rgba(56,189,248,0.22); display:flex; align-items:center; justify-content:space-between; }
+    .diag-pill.ok { border-color:rgba(52,211,153,0.45); color:#34d399; }
+    .diag-pill.off { border-color:rgba(248,113,113,0.45); color:#fca5a5; }
+    .profile-hero { position:relative; overflow:hidden; border:1px solid rgba(56,189,248,0.38) !important; box-shadow:0 0 24px rgba(34,211,238,0.12); }
+    .profile-hero .avatar { width:76px; height:76px; padding:2px; border:2px solid #22d3ee; overflow:hidden; }
     .msg.ai { border:1px solid rgba(56,189,248,0.38); box-shadow:0 0 14px rgba(34,211,238,0.12), inset 0 0 10px rgba(56,189,248,0.06); }
     .msg.user { background:linear-gradient(135deg, rgba(14,165,233,0.85), rgba(168,85,247,0.85)); border:1px solid rgba(236,72,153,0.4); box-shadow:0 0 14px rgba(168,85,247,0.22); }
     body.ash-theme .msg.user { background:linear-gradient(135deg, rgba(2,132,199,0.9), rgba(59,130,246,0.9)); border-color:rgba(56,189,248,0.55); }
@@ -35,7 +50,6 @@ function injectSciFiTheme() {
   `;
   document.head.appendChild(st);
 }
-
 function mountHudRing(containerId, idx) {
   const host = document.getElementById(containerId);
   if (!host || host.querySelector(".hud-ring")) return;
@@ -62,10 +76,11 @@ function setImgSafe(el, pngName) {
   el.dataset.target = pngName;
   el.onerror = () => {
     if (el.src.endsWith(".png")) el.src = pngName.replace(".png", ".jpg");
-    else if (el.src.endsWith(".jpg")) el.src = pngName.replace(".png", ".jpeg");
+    else if (el.src.endsWith(".jpg")) { el.onerror = null; el.src = pngName.replace(".png", ".jpeg"); }
   };
   el.src = pngName;
 }
+
 function ensureEmotionBadge(containerId, badgeId) {
   const host = document.getElementById(containerId); if (!host) return null;
   let b = document.getElementById(badgeId);
@@ -106,7 +121,51 @@ function applyPersonaVisuals(g) {
   if (titleEl) titleEl.textContent = currentGender === "male" ? "Hello, I'm Ash." : "Hello, I'm Baarish.";
   setImgSafe(document.getElementById("homeImg"), isCompact ? `${prefix}_circle.png` : `${prefix}_stage.png`);
   setImgSafe(document.getElementById("voiceImg"), `${prefix}_circle.png`);
+  setImgSafe(document.getElementById("profAvatarImg"), `${prefix}_circle.png`);
   updateHudTelemetry();
+}
+function initNeuralBg() {
+  if (!document.querySelector(".cyber-grid-bg")) {
+    const g = document.createElement("div"); g.className = "cyber-grid-bg"; document.body.prepend(g);
+  }
+  if (!document.getElementById("neuralBgCanvas")) {
+    const cv = document.createElement("canvas"); cv.id = "neuralBgCanvas"; document.body.prepend(cv);
+    const resize = () => { cv.width = window.innerWidth; cv.height = window.innerHeight; };
+    resize(); window.addEventListener("resize", resize);
+    const cols = ["#22d3ee", "#38bdf8", "#a855f7", "#ec4899"];
+    neuralNodes = Array.from({ length: 28 }, (_, i) => ({
+      x: Math.random() * cv.width, y: Math.random() * cv.height,
+      vx: (Math.random() - 0.5) * 0.45, vy: (Math.random() - 0.5) * 0.45,
+      r: 1.5 + Math.random() * 1.8, col: cols[i % cols.length]
+    }));
+    document.addEventListener("pointermove", (e) => { ptrX = e.clientX; ptrY = e.clientY; });
+  }
+}
+
+function renderNeuralBg() {
+  const cv = document.getElementById("neuralBgCanvas");
+  if (!cv || !neuralNodes.length) return;
+  const ctx = cv.getContext("2d"), w = cv.width, h = cv.height;
+  ctx.clearRect(0, 0, w, h);
+  const boost = aiState === "THINKING" ? 2.4 : aiState === "SPEAKING" ? 1.7 + mouthPulse : 1.0;
+  for (let i = 0; i < neuralNodes.length; i++) {
+    const n = neuralNodes[i];
+    n.x += n.vx * boost; n.y += n.vy * boost;
+    if (n.x < 0 || n.x > w) n.vx *= -1;
+    if (n.y < 0 || n.y > h) n.vy *= -1;
+    if (ptrX > 0) {
+      const dx = ptrX - n.x, dy = ptrY - n.y, d = Math.hypot(dx, dy);
+      if (d < 130 && d > 8) { n.x += dx * 0.004; n.y += dy * 0.004; }
+    }
+    ctx.beginPath(); ctx.fillStyle = n.col; ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
+    for (let j = i + 1; j < neuralNodes.length; j++) {
+      const m = neuralNodes[j], dist = Math.hypot(n.x - m.x, n.y - m.y);
+      if (dist < 115) {
+        ctx.beginPath(); ctx.strokeStyle = `rgba(56,189,248,${(1 - dist / 115) * 0.22})`;
+        ctx.lineWidth = 0.8; ctx.moveTo(n.x, n.y); ctx.lineTo(m.x, m.y); ctx.stroke();
+      }
+    }
+  }
 }
 
 let t = 0;
@@ -129,6 +188,7 @@ function renderWave() {
 function animLoop() {
   if (animEnabled) {
     t += 0.035;
+    renderNeuralBg();
     const sc = 1.36 + (aiState === "SPEAKING" ? mouthPulse * 0.09 : aiState === "LISTENING" ? audioLevel * 0.06 : 0);
     const vImg = document.getElementById("voiceImg");
     if (inVoiceOverlay) { renderWave(); if (vImg) vImg.style.transform = `scale(${sc.toFixed(3)})`; }
@@ -278,20 +338,13 @@ function addSpeedDial() {
   const num = document.getElementById("sdNum").value.trim();
   if (!n || !num) { showToast("Enter both slot/name and number"); return; }
   bridge?.addSpeedDial?.(n, num);
-  document.getElementById("sdName").value = "";
-  document.getElementById("sdNum").value = "";
-  renderSpeedDials();
-  showToast(`Speed dial '${n}' saved`);
+  document.getElementById("sdName").value = ""; document.getElementById("sdNum").value = "";
+  renderSpeedDials(); showToast(`Speed dial '${n}' saved`);
 }
 
-function removeSpeedDial(name) {
-  bridge?.deleteSpeedDial?.(name);
-  renderSpeedDials();
-  showToast("Removed speed dial");
-}
+function removeSpeedDial(name) { bridge?.deleteSpeedDial?.(name); renderSpeedDials(); showToast("Removed speed dial"); }
 function saveAppAwake(v) { bridge?.setAppAwakeMinutes?.(parseInt(v, 10) || 0); showToast(v === "0" ? "App awake timer off" : `Screen kept awake ${v} min`); }
 function savePhoneTimeout(v) { bridge?.setPhoneTimeoutMinutes?.(parseInt(v, 10) || 2); }
-
 function openVoiceMode() {
   inVoiceOverlay = true; isMuted = false; applyPersonaVisuals(currentGender);
   document.getElementById("btnVoiceMute").textContent = "🔇 Mute";
@@ -323,11 +376,41 @@ function updateSpeedLabel(v) { document.getElementById("speedVal").textContent =
 function pickGender(g) { bridge?.setVoiceGender?.(g); updateGenderButtons(g); applyPersonaVisuals(g); showToast(g === "male" ? "Male (Ash) active!" : "Female (Baarish) active!"); }
 function updateGenderButtons(g) { document.getElementById("btnVoiceFemale")?.classList.toggle("primary", g !== "male"); document.getElementById("btnVoiceMale")?.classList.toggle("primary", g === "male"); }
 function saveVoicePrefs() { bridge?.saveVoiceSettings(document.getElementById("selLang").value, parseFloat(document.getElementById("rangeSpeed").value)); }
-function saveUserName() {
-  const n = document.getElementById("etUserName").value.trim();
-  localStorage.setItem("baarish_user", n); bridge?.setUserName?.(n); showToast("Profile saved");
-}
+function saveUserName() { const n = document.getElementById("etUserName").value.trim(); localStorage.setItem("baarish_user", n); bridge?.setUserName?.(n); showToast("Profile saved"); }
 function nativeCall(fn) { if (bridge && typeof bridge[fn] === "function") bridge[fn](); }
+
+function upgradeProfileView() {
+  const av = document.querySelector("#view-profile .profile-hero .avatar");
+  if (av && !document.getElementById("profAvatarImg")) {
+    av.innerHTML = `<img id="profAvatarImg" src="baarish_circle.png" style="width:100%;height:100%;object-fit:cover;border-radius:50%;transform:scale(1.36);" />`;
+  }
+  const prof = document.getElementById("view-profile");
+  if (prof && !document.getElementById("profDiagCard")) {
+    const wipeCard = prof.querySelector(".danger-btn")?.closest(".card");
+    const card = document.createElement("div");
+    card.id = "profDiagCard"; card.className = "card glass";
+    card.innerHTML = `<div class="row-between"><span class="set-title">System Diagnostics</span><span id="profMemCount" class="pro-badge">0 Memories</span></div><div id="diagPills" class="diag-grid"></div><div style="display:flex;gap:8px;"><button class="action-btn primary" style="flex:1;" onclick="bridge?.runGuidedSetup?.()">⚡ Guided Setup</button><button class="action-btn" style="flex:1;" onclick="nativeCall('openConnect')">🔌 AI Brain</button></div>`;
+    if (wipeCard) prof.insertBefore(card, wipeCard); else prof.appendChild(card);
+  }
+}
+
+function mountQuickChips() {
+  const home = document.getElementById("view-home"), hero = document.getElementById("heroSection");
+  if (!home || !hero || document.getElementById("quickChips")) return;
+  const bar = document.createElement("div"); bar.id = "quickChips"; bar.className = "quick-chips";
+  const items = [
+    ["☀️ Briefing", "Give me my daily briefing"],
+    ["💬 WhatsApp", "Catch me up on WhatsApp"],
+    ["💸 Expenses", "How much did I spend this week?"],
+    ["👁️ See Screen", "What's on my screen?"]
+  ];
+  items.forEach(([lbl, prompt]) => {
+    const b = document.createElement("button"); b.className = "q-chip"; b.textContent = lbl;
+    b.onclick = () => { document.getElementById("chatInput").value = prompt; sendChat(); };
+    bar.appendChild(b);
+  });
+  hero.insertAdjacentElement("afterend", bar);
+}
 
 function syncNativeState() {
   if (!bridge) return;
@@ -341,6 +424,15 @@ function syncNativeState() {
     document.getElementById("selAppAwake").value = String(st.appAwakeMins || 0);
     document.getElementById("selPhoneTimeout").value = String(st.phoneTimeoutMins || 2);
     if (st.userName) { document.getElementById("etUserName").value = st.userName; localStorage.setItem("baarish_user", st.userName); }
+    const pp = document.getElementById("profProvider"), pwd = document.getElementById("profWakeDebug"), pmc = document.getElementById("profMemCount");
+    if (pp) pp.textContent = st.provider ? `${st.provider} • ${st.model || ""}` : "-";
+    if (pwd) pwd.textContent = st.wakeDebug || "Waiting...";
+    if (pmc) pmc.textContent = `${st.memCount || 0} Memories`;
+    const dp = document.getElementById("diagPills");
+    if (dp) {
+      const p = (lbl, ok) => `<div class="diag-pill ${ok ? "ok" : "off"}"><span>${lbl}</span><span>${ok ? "✅" : "❌"}</span></div>`;
+      dp.innerHTML = p("Finger Ctrl", !!st.accOn) + p("Overlay", !!st.ovlOn) + p("Battery", !!st.batOn) + p("Wake", !!st.wakeOn);
+    }
     const g = st.gender || "female";
     updateGenderButtons(g); applyPersonaVisuals(g); renderSpeedDials();
   } catch (_) {}
@@ -348,14 +440,11 @@ function syncNativeState() {
 
 function showToast(msg) {
   let el = document.getElementById("toast");
-  if (!el) {
-    el = document.createElement("div"); el.id = "toast";
-    el.style.cssText = "position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,0.94);color:#e2e8f0;border:1px solid rgba(56,189,248,0.45);padding:8px 16px;border-radius:99px;font-size:13px;z-index:9999;pointer-events:none;transition:opacity 0.25s;";
-    document.body.appendChild(el);
-  }
+  if (!el) { el = document.createElement("div"); el.id = "toast"; document.body.appendChild(el); }
+  el.style.cssText = "position:fixed;top:66px;bottom:auto;left:50%;transform:translateX(-50%);background:rgba(8,14,34,0.94);color:#f8fafc;border:1px solid rgba(34,211,238,0.55);box-shadow:0 4px 20px rgba(0,0,0,0.5);padding:8px 16px;border-radius:99px;font-size:12.5px;z-index:9999;pointer-events:none;transition:opacity 0.25s;";
   el.textContent = msg; el.style.opacity = "1"; el.classList.remove("hidden");
   clearTimeout(window._toastTm);
-  window._toastTm = setTimeout(() => { el.style.opacity = "0"; }, 2200);
+  window._toastTm = setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.classList.add("hidden"), 250); }, 2000);
 }
 
 window.onNativeStateSync = syncNativeState;
@@ -369,43 +458,19 @@ window.onPhotoSelected = (b64, mime) => {
   const img = document.getElementById("photoThumb");
   if (img) img.src = `data:${mime};base64,${b64}`;
 };
-window.onVoiceRecognized = (u) => {
-  const el = document.getElementById("voiceLiveText");
-  if (el) el.textContent = u;
-  addMessage("user", u, true, false);
-};
-window.onAiReply = (text, isVoice) => {
-  setTyping(false);
-  if (isVoice) { const el = document.getElementById("voiceLiveText"); if (el) el.textContent = text; }
-  addMessage("ai", text, true, true);
-};
-window.onVoiceClosed = () => {
-  inVoiceOverlay = false;
-  document.getElementById("voiceOverlay")?.classList.add("hidden");
-  setState("IDLE");
-};
+window.onVoiceRecognized = (u) => { const el = document.getElementById("voiceLiveText"); if (el) el.textContent = u; addMessage("user", u, true, false); };
+window.onAiReply = (text, isVoice) => { setTyping(false); if (isVoice) { const el = document.getElementById("voiceLiveText"); if (el) el.textContent = text; } addMessage("ai", text, true, true); };
+window.onVoiceClosed = () => { inVoiceOverlay = false; document.getElementById("voiceOverlay")?.classList.add("hidden"); setState("IDLE"); };
 
 window.addEventListener("DOMContentLoaded", () => {
-  injectSciFiTheme();
-  mountHudRing("homeAvatar", 0);
-  mountHudRing("voiceAvatar", 1);
+  injectSciFiTheme(); initNeuralBg(); upgradeProfileView(); mountQuickChips();
+  mountHudRing("homeAvatar", 0); mountHudRing("voiceAvatar", 1);
   if (localStorage.getItem("baarish_theme") === "light") toggleThemeMode(true);
   if (!animEnabled) toggleAnimPref(false);
   const savedUser = localStorage.getItem("baarish_user");
   if (savedUser && document.getElementById("etUserName")) document.getElementById("etUserName").value = savedUser;
-  document.getElementById("chatInput")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
-  });
-  document.querySelector(".composer")?.addEventListener("click", (e) => {
-    if (e.target.closest("button")) return;
-    document.getElementById("chatInput")?.focus();
-    bridge?.focusKeyboard?.();
-  });
-  document.getElementById("chatInput")?.addEventListener("focus", () => {
-    bridge?.focusKeyboard?.();
-  });
-  applyEmotionVisuals();
-  applyPersonaVisuals(currentGender);
-  syncNativeState();
-  requestAnimationFrame(animLoop);
+  document.getElementById("chatInput")?.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); } });
+  document.querySelector(".composer")?.addEventListener("click", (e) => { if (e.target.closest("button")) return; document.getElementById("chatInput")?.focus(); bridge?.focusKeyboard?.(); });
+  document.getElementById("chatInput")?.addEventListener("focus", () => { bridge?.focusKeyboard?.(); });
+  applyEmotionVisuals(); applyPersonaVisuals(currentGender); syncNativeState(); requestAnimationFrame(animLoop);
 });
