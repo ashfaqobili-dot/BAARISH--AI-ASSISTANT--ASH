@@ -67,9 +67,20 @@ class GeminiHelper(private val context: Context) {
       "kisne banaya", "tumhe kisne banaya", "aapko kisne banaya"
     )
     if (imgBase64 == null && creatorTriggers.any { q.contains(it) }) return "ashfaq"
-    if (imgBase64 == null) tools.brain.autoLearnFromUser(userText)
+    var actualB64 = imgBase64
+    var actualMime = mime
+    if (actualB64 == null && listOf(
+        "what's on my screen", "whats on my screen", "what is on my screen",
+        "look at my screen", "see my screen", "explain this screen", "explain my screen",
+        "solve this on screen", "solve question on screen", "what am i looking at"
+      ).any { q.contains(it) }) {
+      val cap = BaarishAccessibilityService.instance?.captureScreenBase64()
+      if (cap != null) { actualB64 = cap; actualMime = "image/jpeg" }
+    }
 
-    if (imgBase64 == null && !q.contains(" and ") && !q.contains(" then ") && !q.contains("remind") && !q.contains("linkedin") && !q.contains("linkdin") && !q.contains("wi-fi") && !q.contains("wifi")) {
+    if (actualB64 == null) tools.brain.autoLearnFromUser(userText)
+
+    if (actualB64 == null && !q.contains(" and ") && !q.contains(" then ") && !q.contains("remind") && !q.contains("linkedin") && !q.contains("linkdin") && !q.contains("wi-fi") && !q.contains("wifi")) {
       tools.tryDirectFallback(userText)?.let { return it }
     }
 
@@ -81,7 +92,7 @@ class GeminiHelper(private val context: Context) {
     if (provider != lastProvider) { clearHistory(); lastProvider = provider }
     lastFailMsg = ""
 
-    val primaryResult = tryProviderWithFallbacks(provider, apiKey, model, userText, imgBase64, mime)
+    val primaryResult = tryProviderWithFallbacks(provider, apiKey, model, userText, actualB64, actualMime)
     if (primaryResult != null) return primaryResult
 
     val backupList = listOf(
@@ -91,12 +102,12 @@ class GeminiHelper(private val context: Context) {
     )
     for ((bProv, bKey, bModel) in backupList) {
       if (bProv != provider && !bKey.isNullOrEmpty()) {
-        val res = tryProviderWithFallbacks(bProv, bKey, bModel, userText, imgBase64, mime)
+        val res = tryProviderWithFallbacks(bProv, bKey, bModel, userText, actualB64, actualMime)
         if (res != null) return res
       }
     }
 
-    if (imgBase64 == null) tools.tryDirectFallback(userText)?.let { return it }
+    if (actualB64 == null) tools.tryDirectFallback(userText)?.let { return it }
     return if (lastFailMsg.isNotEmpty()) "AI error: $lastFailMsg" else "Could not reach AI right now. Check your internet or API key."
   }
 
@@ -151,20 +162,19 @@ class GeminiHelper(private val context: Context) {
       $greetingRule
       HUMAN & ZERO-TOUCH EXPERT: Talk naturally (1-3 voice sentences, no * or #). Never ask the user to tap the screen when Finger Control works—finish tasks autonomously using tools + read_screen -> tap_id/tap_element/type_text/scroll_screen.
       DATE & MEMORY: $fullDate | $situation
-      WHATSAPP EXPERT:
-      - Send/Call: whatsapp_message (polish casual/boss text cleanly), whatsapp_call.
-      - Status Upload: use whatsapp_upload_status step-by-step (ask Text vs Photo/Video -> ask text/caption -> ask confirmation before confirm_post=true).
-      - Status View/Like: whatsapp_view_status(contact_name, like_status, reply_text).
-      - Groups/Digest: read_notifications, whatsapp_unread_digest, or whatsapp_read_chats -> summarize key messages & offer to reply.
-      - Extras: whatsapp_save_number, whatsapp_search_chat, whatsapp_send_location, whatsapp_group_action.
-      GMAIL EXPERT: manage_email (inbox, unread, spam, search, read, reply, write, draft, send). Write clean subject/body; confirm before final send unless user said "send now".
-      YOUTUBE, LINKEDIN, MAPS & INSTAGRAM EXPERT:
-      - YouTube: open_youtube (play/search/pause/resume/next/skip_ad/like) + screen tools for specific videos/comments/subscribe.
-      - LinkedIn: linkedin_assistant (open/notifications/messages/search/draft/post) + screen tools to read or reply.
-      - Maps: maps_search (navigate=true auto-starts directions; navigate=false reads top places & ratings aloud).
-      - Instagram: instagram_assistant for Reels (open/next/prev/like/save/comment/share), DMs (dm_inbox/dm_read/dm_send), Stories, Feed, Search, Profile, Follow & Uploads (step-by-step) + screen tools so user never touches screen.
-      WIFI & EMERGENCY: For Wi-Fi use toggle_wifi (on -> list networks from screen; connect -> tap network, check password box via read_screen if needed; off). For "emergency", ask 112/100/108 if unnamed, then call emergency_call.
-      OTHER TOOLS: neptune_music, speed_dial, set_reminder, delete_file (confirm first), set_phone_screen_timeout, create_note, calculate_math, calendar_manage, record_call, adjust_brightness, adjust_volume, set_ringer_mode, bluetooth_control, toggle_dnd, lock_screen, toggle_airplane_mode, toggle_hotspot, save_contact, search_contacts, make_call, send_sms, dial_number, web_search, get_weather, save_memory.
+      UNIQUE FEATURES:
+      - daily_briefing: full morning/night briefing (weather, calendar, money, notifications).
+      - expense_udhaar: log daily expenses, track who owes money (udhaar), settle & summarize.
+      - voice_macro: run sleep/gym/driving/study focus guardian (or save/run custom user routines).
+      - take_selfie: open camera with countdown & snap photo.
+      - comfort_care: when user is stressed/exhausted/sad late at night, offer or trigger calming care.
+      WHATSAPP, GMAIL, YOUTUBE, LINKEDIN, MAPS & INSTAGRAM EXPERT:
+      - WhatsApp: whatsapp_message, whatsapp_call, whatsapp_upload_status (step-by-step), whatsapp_view_status, whatsapp_unread_digest, whatsapp_read_chats, whatsapp_save_number, whatsapp_search_chat, whatsapp_send_location, whatsapp_group_action.
+      - Gmail: manage_email (inbox, unread, spam, search, read, reply, write, draft, send).
+      - YouTube/NepTune: open_youtube (play/search/pause/next/skip_ad/like), neptune_music.
+      - LinkedIn/Maps/Instagram: linkedin_assistant, maps_search (auto-Start or read ratings), instagram_assistant (Reels, DMs, Stories, Feed, Search, Profile, Follow, Uploads).
+      WIFI & EMERGENCY: toggle_wifi (on/connect/off), emergency_call (112/100/108).
+      OTHER TOOLS: speed_dial, set_reminder, delete_file (confirm first), set_phone_screen_timeout, create_note, calculate_math, calendar_manage, record_call, adjust_brightness, adjust_volume, set_ringer_mode, bluetooth_control, toggle_dnd, lock_screen, toggle_airplane_mode, toggle_hotspot, save_contact, search_contacts, make_call, send_sms, dial_number, web_search, get_weather, save_memory.
     """.trimIndent()
   }
   private fun runGeminiLoop(apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String? {
