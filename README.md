@@ -47,7 +47,7 @@ Powered by **`BaarishAccessibilityService.kt`** (app-aware UI tree, smart contai
 
 - **9-Step Guided Setup Walkthrough (`SetupGuide.kt`):** Automatically walks first-time users through every required Android permission on launch with live ✅/❌ auto-detection on return from Settings.
 - **Interactive Rotating Sci-Fi Login HUD (`ConnectActivity.kt`):** Counter-rotating concentric HUD rings (`hud_cyan`) with touch-movable 3D parallax and translucent glass cards on the AI Brain & Sign-In screen.
-- **Offline Expense & "Udhaar" Tracker (`UniqueTools.kt`):** Log daily expenses (*"Spent 180 on auto"*) and track money owed (*"Naresh owes me 500"*) locally in SQLite.
+- **Offline Expense & "Udhaar" Tracker (`UniqueTools.kt`):** Log daily expenses (*"Spent 180 on auto"*) and track money owed (*"ashfaq owes me 500"*) locally in SQLite.
 - **Anti-Distraction Study Focus Guardian:** Activates DND and automatically redirects away from distracting apps (Instagram, YouTube, Snapchat) during focus sessions.
 - **Morning/Night Daily Briefing, Voice Macros & Selfie Timer:** One-command weather/calendar/money/notification briefings, *Sleep / Gym / Driving / Study* macros (plus custom saved routines), mood comfort care, and countdown voice selfies.
 - ---
