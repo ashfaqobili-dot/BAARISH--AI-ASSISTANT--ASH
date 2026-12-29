@@ -445,15 +445,34 @@ class MainActivity : AppCompatActivity() {
       }
       prefs.edit().putString("speed_dials", out.toString()).apply()
     }
-    @JavascriptInterface fun getNativeState(): String = JSONObject()
-      .put("wakeOn", BaarishService.isRunning)
-      .put("lang", prefs.getString("speech_lang", "en-IN") ?: "en-IN")
-      .put("speed", prefs.getFloat("speech_speed", 1.12f).toDouble())
-      .put("appAwakeMins", prefs.getInt("app_awake_mins", 0))
-      .put("phoneTimeoutMins", 2)
-      .put("userName", prefs.getString("user_name", "") ?: "")
-      .put("gender", prefs.getString("voice_gender", "female") ?: "female")
-      .toString()
+    @JavascriptInterface fun runGuidedSetup() = mainHandler.post { SetupGuide.resetAndLaunch(this@MainActivity) }
+    @JavascriptInterface fun getNativeState(): String {
+      val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
+      val mod = prefs.getString("active_model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
+      val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+      val accOn = BaarishAccessibilityService.instance != null
+      val ovlOn = Settings.canDrawOverlays(this@MainActivity)
+      val batOn = pm.isIgnoringBatteryOptimizations(packageName)
+      val memCnt = try {
+        offlineTools.brain.readableDatabase.rawQuery("SELECT COUNT(*) FROM memories", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+      } catch (_: Exception) { 0 }
+      return JSONObject()
+        .put("wakeOn", BaarishService.isRunning)
+        .put("lang", prefs.getString("speech_lang", "en-IN") ?: "en-IN")
+        .put("speed", prefs.getFloat("speech_speed", 1.12f).toDouble())
+        .put("appAwakeMins", prefs.getInt("app_awake_mins", 0))
+        .put("phoneTimeoutMins", 2)
+        .put("userName", prefs.getString("user_name", "") ?: "")
+        .put("gender", prefs.getString("voice_gender", "female") ?: "female")
+        .put("provider", prov.uppercase())
+        .put("model", mod)
+        .put("wakeDebug", BaarishService.lastHeardDebug)
+        .put("accOn", accOn)
+        .put("ovlOn", ovlOn)
+        .put("batOn", batOn)
+        .put("memCount", memCnt)
+        .toString()
+    }
     @JavascriptInterface fun openAccessibility() = mainHandler.post { openAccessibilitySetup() }
     @JavascriptInterface fun openAccessibilitySetup() = mainHandler.post { this@MainActivity.openAccessibilitySetup() }
     @JavascriptInterface fun openPermissions() = mainHandler.post { runPermissionWizard() }
