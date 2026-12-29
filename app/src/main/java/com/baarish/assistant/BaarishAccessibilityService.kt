@@ -3,12 +3,23 @@ package com.baarish.assistant
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.math.max
 
 class BaarishAccessibilityService : AccessibilityService() {
 
@@ -18,9 +29,29 @@ class BaarishAccessibilityService : AccessibilityService() {
 
   private data class NodeSlot(val cx: Int, val cy: Int, val node: AccessibilityNodeInfo)
   private val interactiveSlots = mutableListOf<NodeSlot>()
+  private val shotExecutor = Executors.newSingleThreadExecutor()
+  private var lastFocusBlockTs = 0L
+  private val distractingPkgs = setOf(
+    "com.instagram.android", "com.google.android.youtube",
+    "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.snapchat.android"
+  )
 
   override fun onServiceConnected() { super.onServiceConnected(); instance = this }
-  override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+  override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    val pkg = event?.packageName?.toString() ?: return
+    if (pkg in distractingPkgs && UniqueTools.isFocusActive(this)) {
+      val now = System.currentTimeMillis()
+      if (now - lastFocusBlockTs > 6000L) {
+        lastFocusBlockTs = now
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        Handler(Looper.getMainLooper()).post {
+          Toast.makeText(this, "📚 Study Mode is active! Back to focus.", Toast.LENGTH_SHORT).show()
+        }
+      }
+    }
+  }
+
   override fun onInterrupt() {}
   override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
 
@@ -80,6 +111,39 @@ class BaarishAccessibilityService : AccessibilityService() {
     }
     for (i in 0 until n.childCount) walk(n.getChild(i), 1)
     return if (parts.isEmpty()) null else parts.joinToString(" · ").take(90)
+  }
+  fun captureScreenBase64(): String? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+    var result: String? = null
+    val latch = CountDownLatch(1)
+    try {
+      takeScreenshot(Display.DEFAULT_DISPLAY, shotExecutor, object : TakeScreenshotCallback {
+        override fun onSuccess(screenshot: ScreenshotResult) {
+          try {
+            val hw = screenshot.hardwareBuffer
+            val raw = Bitmap.wrapHardwareBuffer(hw, screenshot.colorSpace)
+            hw.close()
+            val soft = raw?.copy(Bitmap.Config.ARGB_8888, false)
+            raw?.recycle()
+            if (soft != null) {
+              val maxDim = max(soft.width, soft.height)
+              val bmp = if (maxDim > 1024) {
+                val s = 1024f / maxDim
+                Bitmap.createScaledBitmap(soft, (soft.width * s).toInt().coerceAtLeast(1), (soft.height * s).toInt().coerceAtLeast(1), true)
+              } else soft
+              val out = ByteArrayOutputStream()
+              bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
+              if (bmp != soft) bmp.recycle()
+              soft.recycle()
+              result = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            }
+          } catch (_: Exception) {} finally { latch.countDown() }
+        }
+        override fun onFailure(errorCode: Int) { latch.countDown() }
+      })
+      latch.await(3, TimeUnit.SECONDS)
+    } catch (_: Exception) {}
+    return result
   }
   @Synchronized
   fun tapById(id: Int): Boolean {
