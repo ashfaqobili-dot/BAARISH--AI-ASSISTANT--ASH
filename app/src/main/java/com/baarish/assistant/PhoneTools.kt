@@ -84,7 +84,12 @@ class PhoneTools(private val context: Context) {
       add(t("open_app", "Open installed app.", listOf("app_name" to "App name"), listOf("app_name")))
       add(t("open_youtube", "Play/search/control YouTube.", listOf("query" to "Query", "action" to "play, search, pause, resume, next, skip_ad, like"), emptyList()))
       add(t("instagram_assistant", "Control Instagram Reels, DMs, Stories, Feed, Search, Profile, Follow & Uploads.", listOf("action" to "reels_open, reels_next, reels_prev, reels_like, reels_save, reels_comment, reels_share, dm_inbox, dm_read, dm_send, feed, like_post, story, story_like, story_next, notifications, search, profile, follow, upload", "target" to "Username or Post/Story/Reel", "text" to "DM/comment/caption", "count" to "Reels count", "confirm" to "Post now"), listOf("action"), mapOf("count" to "integer", "confirm" to "boolean")))
-add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
+      add(t("daily_briefing", "Get full morning/night briefing (weather, calendar, money, notifications).", listOf("city" to "City or empty"), emptyList()))
+      add(t("expense_udhaar", "Log expenses or udhaar (money owed).", listOf("action" to "add_expense, summary, add_udhaar, settle_udhaar, list_udhaar", "amount" to "Amount", "item_or_note" to "Item/note", "person" to "Person", "owes_me" to "True if they owe user", "period" to "today, week, month"), listOf("action"), mapOf("amount" to "number", "owes_me" to "boolean")))
+      add(t("voice_macro", "Run/save voice routine (sleep, gym, driving, study, or custom).", listOf("action" to "run, save, stop_focus", "name" to "Macro name", "steps" to "Steps if saving", "minutes" to "Study mins"), listOf("action", "name"), mapOf("minutes" to "integer")))
+      add(t("take_selfie", "Open camera with timer & tap shutter.", listOf("delay_seconds" to "Countdown secs", "front_camera" to "Front selfie camera"), emptyList(), mapOf("delay_seconds" to "integer", "front_camera" to "boolean")))
+      add(t("comfort_care", "Dim screen, DND on, calming music when tired/stressed.", listOf("play_music" to "Start music"), emptyList(), mapOf("play_music" to "boolean")))
+      add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
       add(t("tap_id", "Click item [number].", listOf("id" to "ID"), listOf("id"), mapOf("id" to "integer")))
       add(t("tap_element", "Tap item by text (auto-scrolls).", listOf("text" to "Text"), listOf("text")))
       add(t("tap_coordinates", "Tap/hold/double tap at %.", listOf("x_percent" to "X", "y_percent" to "Y", "long_press" to "Hold", "double_tap" to "Double"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
@@ -94,7 +99,6 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
       add(t("press_navigation", "back/home/recents/notifications/quick_settings/screenshot.", listOf("action" to "Action"), listOf("action")))
     }
   }
-
   private fun selectRelevantTools(rawQuery: String): Set<String>? {
     val q = rawQuery.trim().lowercase()
     if (q.isEmpty()) return null
@@ -102,7 +106,7 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
     val screenTools = listOf("read_screen", "tap_id", "tap_element", "tap_coordinates", "swipe_screen", "type_text", "scroll_screen", "press_navigation")
     fun hasAny(vararg words: String): Boolean = words.any { q.contains(it) }
 
-    if (hasAny("call", "dial", "phone", "ring", "sim", "speed dial", "emergency", "100", "108", "112", "sms", "text ", "message", "contact", "number", "save ", "record")) {
+    if (hasAny("call", "dial", "phone", "ring", "sim", "speed dial", "speedial", "emergency", "100", "108", "112", "sms", "text ", "message", "contact", "number", "save ", "record")) {
       picked += listOf("make_call", "speed_dial", "dial_number", "emergency_call", "search_contacts", "save_contact", "send_sms", "record_call")
     }
     if (hasAny("whatsapp", "wa ", "status", "group", "unread", "digest", "catch me up", "location", "mute", "react", "save this number", "save number")) {
@@ -110,25 +114,37 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
       picked += screenTools
     }
     if (hasAny("insta", "instagram", "reel", "reels", "dm", "story", "stories", "follow", "feed")) {
-      picked += listOf("instagram_assistant", "open_app", "read_notifications")
-      picked += screenTools
+      picked += listOf("instagram_assistant", "open_app", "read_notifications"); picked += screenTools
+    }
+    if (hasAny("briefing", "good morning", "good night", "my day", "morning", "today")) {
+      picked += listOf("daily_briefing", "get_device_status", "calendar_manage", "get_weather", "read_notifications")
+    }
+    if (hasAny("spent", "spend", "expense", "money", "owe", "owes", "udhaar", "rupee", "rs", "budget", "settled")) {
+      picked += listOf("expense_udhaar")
+    }
+    if (hasAny("mode", "macro", "routine", "study", "focus", "gym", "workout", "sleep", "driving", "bike", "teach")) {
+      picked += listOf("voice_macro", "toggle_dnd", "bluetooth_control", "neptune_music", "adjust_brightness", "lock_screen", "set_alarm")
+    }
+    if (hasAny("selfie", "photo", "camera", "picture", "pic")) {
+      picked += listOf("take_selfie", "open_app"); picked += screenTools
+    }
+    if (hasAny("tired", "exhausted", "stressed", "sad", "relax", "headache", "calm")) {
+      picked += listOf("comfort_care", "neptune_music", "toggle_dnd", "adjust_brightness")
     }
     if (hasAny("wifi", "wi-fi", "bluetooth", "bt", "torch", "flash", "brightness", "volume", "sound", "silent", "vibrate", "ringer", "dnd", "disturb", "hotspot", "airplane", "aeroplane", "flight", "lock", "timeout", "sleep", "battery", "notification", "summary", "summarize")) {
       picked += listOf("toggle_wifi", "bluetooth_control", "toggle_flashlight", "adjust_brightness", "adjust_volume", "set_ringer_mode", "toggle_dnd", "toggle_hotspot", "toggle_airplane_mode", "lock_screen", "set_phone_screen_timeout", "get_device_status", "read_notifications")
     }
-    if (hasAny("alarm", "timer", "remind", "reminder", "calendar", "event", "meeting", "schedule", "time", "date", "today", "tomorrow", "wake")) {
+    if (hasAny("alarm", "timer", "remind", "reminder", "calendar", "event", "meeting", "schedule", "time", "date", "tomorrow", "wake")) {
       picked += listOf("set_alarm", "set_timer", "set_reminder", "calendar_manage", "get_device_status")
     }
     if (hasAny("music", "song", "neptune", "nep tune", "play", "pause", "next", "prev", "previous", "track", "youtube", "yt", "video", "skip", "ad", "shuffle", "repeat", "subscribe", "comment", "like")) {
-      picked += listOf("neptune_music", "media_control", "open_youtube", "open_app")
-      picked += screenTools
+      picked += listOf("neptune_music", "media_control", "open_youtube", "open_app"); picked += screenTools
     }
     if (hasAny("map", "maps", "navigate", "navigation", "directions", "route", "near me", "nearby", "distance", "restaurant", "hotel", "petrol", "hospital")) {
       picked += listOf("maps_search"); picked += screenTools
     }
     if (hasAny("mail", "email", "gmail", "inbox", "spam", "reply", "unread", "note", "notes", "linkedin", "linkdin", "post", "math", "calculate", "plus", "minus", "multiply", "divide", "delete", "file")) {
-      picked += listOf("manage_email", "create_note", "linkedin_assistant", "calculate_math", "delete_file", "search_contacts", "read_notifications")
-      picked += screenTools
+      picked += listOf("manage_email", "create_note", "linkedin_assistant", "calculate_math", "delete_file", "search_contacts", "read_notifications"); picked += screenTools
     }
     if (hasAny("weather", "temperature", "rain", "forecast", "search", "google", "who is", "what is", "news", "price", "score", "remember", "my name", "fact")) {
       picked += listOf("get_weather", "web_search", "save_memory")
@@ -221,6 +237,21 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
       "open_app" -> ContactTools.launchApp(context, args.optString("app_name"))
       "open_youtube" -> AppAgentTools.youtubePro(context, args.optString("action", "play"), args.optString("query", ""))
       "instagram_assistant" -> InstagramTools.handle(context, args.optString("action", "feed"), args.optString("target"), args.optString("text"), args.optInt("count", 1), args.optBoolean("confirm", false))
+      "daily_briefing" -> UniqueTools.dailyBriefing(context, args.optString("city"), true)
+      "expense_udhaar" -> when (args.optString("action", "summary").lowercase()) {
+        "add_expense" -> UniqueTools.logExpense(context, args.optDouble("amount", 0.0), args.optString("item_or_note"))
+        "add_udhaar" -> UniqueTools.addUdhaar(context, args.optString("person"), args.optDouble("amount", 0.0), args.optBoolean("owes_me", true), args.optString("item_or_note"))
+        "settle_udhaar" -> UniqueTools.settleUdhaar(context, args.optString("person"))
+        "list_udhaar" -> UniqueTools.listUdhaar(context)
+        else -> UniqueTools.expenseSummary(context, args.optString("period", "week"))
+      }
+      "voice_macro" -> when (args.optString("action", "run").lowercase()) {
+        "save" -> UniqueTools.saveCustomMacro(context, args.optString("name"), args.optString("steps"))
+        "stop_focus" -> UniqueTools.stopFocus(context)
+        else -> UniqueTools.runMacro(context, args.optString("name"), args.optInt("minutes", 45))
+      }
+      "take_selfie" -> UniqueTools.takeSelfie(context, args.optInt("delay_seconds", 3), args.optBoolean("front_camera", true))
+      "comfort_care" -> UniqueTools.comfortCare(context, args.optBoolean("play_music", true))
       "read_screen" -> acc?.readScreenSummary() ?: "Screen Control is OFF."
       "tap_id" -> if (acc?.tapById(args.optInt("id", -1)) == true) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped." } else "Item not found."
       "tap_element" -> if (acc?.scrollAndTap(args.optString("text"), 2) == true) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped." } else "Not found."
@@ -233,7 +264,6 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
       else -> "Unknown tool."
     }
   }
-
   private fun dispatchMediaKey(action: String): String {
     val act = action.trim().lowercase()
     val code = when (act) {
@@ -256,6 +286,7 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
       else -> "Done."
     }
   }
+
   fun tryDirectFallback(rawText: String): String? {
     val cleanRaw = rawText.trim()
     val q = cleanRaw.lowercase().replace(Regex("\\s+"), " ").replace(" my ", " ").replace(" the ", " ").replace("linkdin", "linkedin").replace("nep tune", "neptune").trim()
@@ -263,7 +294,7 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
     val rawDigits = cleanRaw.replace(Regex("[^0-9]"), "")
     val turnOff = q.contains("off") || q.contains("disable") || q.contains("stop") || q.contains("close")
 
-    if (q.contains("speed dial")) return ReminderHelper.callSpeedDial(context, q)
+    if (q.contains("speed dial") || q.contains("speedial")) return ReminderHelper.callSpeedDial(context, q)
     if (q == "call 100" || q == "call 108" || q == "call 112" || q.startsWith("emergency ")) {
       val num = listOf("100", "108", "112").firstOrNull { q.contains(it) } ?: "112"
       return execute("emergency_call", JSONObject().put("number", num).put("speakerphone", true), "", "")
@@ -281,6 +312,32 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
     if (q.contains("brightness")) return SystemTools.adjustBrightness(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down") || q.contains("dim") || q.contains("min")) "decrease" else "increase", if (q.contains("max") || q.contains("full") || q.contains("min")) 50 else 10)
     if (q.contains("volume") || q == "mute" || q == "unmute") return SystemTools.adjustVolume(context, if (q == "mute" || q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", if (q == "mute" || q.contains("max") || q.contains("full")) 15 else 5, "media")
     if (q in listOf("what time is it", "what's the time", "whats the time", "current time", "tell me time", "time", "what is the date", "today date", "battery", "battery percentage", "battery level")) return execute("get_device_status", JSONObject(), "", "")
+    Regex("^(?:i )?spent (?:rs\\.?|₹)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:on|for)?\\s*(.*)$").find(q)?.let { m ->
+      return UniqueTools.logExpense(context, m.groupValues[1].toDoubleOrNull() ?: 0.0, m.groupValues[2])
+    }
+    Regex("^([a-z0-9 ]+?) owes me (?:rs\\.?|₹)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:for )?(.*)$").find(q)?.let { m ->
+      return UniqueTools.addUdhaar(context, m.groupValues[1], m.groupValues[2].toDoubleOrNull() ?: 0.0, true, m.groupValues[3])
+    }
+    Regex("^i owe ([a-z0-9 ]+?) (?:rs\\.?|₹)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:for )?(.*)$").find(q)?.let { m ->
+      return UniqueTools.addUdhaar(context, m.groupValues[1], m.groupValues[2].toDoubleOrNull() ?: 0.0, false, m.groupValues[3])
+    }
+    if (q.contains("who owes me") || q.contains("udhaar list") || q.contains("pending udhaar")) return UniqueTools.listUdhaar(context)
+    if (q.contains("how much did i spend") || q.contains("expense summary")) {
+      val per = when { q.contains("today") -> "today"; q.contains("month") -> "month"; else -> "week" }
+      return UniqueTools.expenseSummary(context, per)
+    }
+    if (q in listOf("stop study mode", "stop focus mode", "end study mode", "exit study mode")) return UniqueTools.stopFocus(context)
+    if (q.contains("sleep mode") || q.contains("night mode")) return UniqueTools.runMacro(context, "sleep")
+    if (q.contains("gym mode") || q.contains("workout mode")) return UniqueTools.runMacro(context, "gym")
+    if (q.contains("driving mode") || q.contains("bike mode")) return UniqueTools.runMacro(context, "driving")
+    if (q.contains("study mode") || q.contains("focus mode")) {
+      val mins = Regex("(\\d+)\\s*(?:min|minute|minutes)").find(q)?.groupValues?.get(1)?.toIntOrNull() ?: 45
+      return UniqueTools.runMacro(context, "study", mins)
+    }
+    if (q.contains("take selfie") || q.contains("take a selfie") || q.startsWith("take a photo") || q.startsWith("take photo")) {
+      val sec = Regex("(\\d+)\\s*(?:sec|second|seconds)").find(q)?.groupValues?.get(1)?.toIntOrNull() ?: 3
+      return UniqueTools.takeSelfie(context, sec, !q.contains("back") && !q.contains("rear"))
+    }
     Regex("(?:set )?timer (?:for )?(\\d+)\\s*(second|seconds|sec|secs|minute|minutes|min|mins)").find(q)?.let { m ->
       val amt = m.groupValues[1].toIntOrNull() ?: return@let
       val secs = if (m.groupValues[2].startsWith("min")) amt * 60 else amt
@@ -288,8 +345,7 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
     }
     Regex("(?:set )?alarm (?:for |at )?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(q)?.let { m ->
       var hr = m.groupValues[1].toIntOrNull() ?: return@let
-      val min = m.groupValues[2].toIntOrNull() ?: 0
-      val ampm = m.groupValues[3]
+      val min = m.groupValues[2].toIntOrNull() ?: 0; val ampm = m.groupValues[3]
       if (ampm == "pm" && hr in 1..11) hr += 12
       if (ampm == "am" && hr == 12) hr = 0
       if (hr in 0..23 && min in 0..59) return execute("set_alarm", JSONObject().put("hour", hr).put("minute", min), "", "")
@@ -350,3 +406,4 @@ add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
     return null
   }
 }
+      
