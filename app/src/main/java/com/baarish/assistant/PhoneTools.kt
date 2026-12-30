@@ -155,7 +155,10 @@ class PhoneTools(private val context: Context) {
     if (hasAny("screen", "tap", "click", "press", "swipe", "scroll", "type", "enter", "back", "home", "recent", "screenshot", "quick settings", "read")) {
       picked += screenTools
     }
-    return if (picked.isEmpty()) null else picked
+    if (picked.isEmpty()) {
+      return if (q.split(Regex("\\s+")).size <= 3) null else setOf("web_search", "save_memory", "get_device_status", "open_app")
+    }
+    return picked
   }
   fun execute(name: String, args: JSONObject, provider: String, apiKey: String): String {
     brain.recordHabit(name)
@@ -406,4 +409,3 @@ class PhoneTools(private val context: Context) {
     return null
   }
 }
-      
