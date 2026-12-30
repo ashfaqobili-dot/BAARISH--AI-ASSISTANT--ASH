@@ -196,9 +196,19 @@ class BaarishAccessibilityService : AccessibilityService() {
   }
 
   fun typeText(text: String, fieldHint: String?, submit: Boolean = false): Boolean {
-    val root = rootInActiveWindow ?: return false
-    val edits = mutableListOf<AccessibilityNodeInfo>()
+    var root = rootInActiveWindow ?: return false
+    var edits = mutableListOf<AccessibilityNodeInfo>()
     findEditables(root, edits)
+    if (edits.isEmpty()) {
+      val hint = fieldHint?.trim().orEmpty()
+      val tapped = (hint.isNotEmpty() && tapByText(hint)) || tapByText("Search") || tapByText("Type")
+      if (tapped) {
+        try { Thread.sleep(550) } catch (_: Exception) {}
+        root = rootInActiveWindow ?: return false
+        edits = mutableListOf()
+        findEditables(root, edits)
+      }
+    }
     if (edits.isEmpty()) return false
     val h = fieldHint?.trim()?.lowercase() ?: ""
     val target = (if (h.isNotEmpty()) edits.firstOrNull {
@@ -280,3 +290,5 @@ class BaarishAccessibilityService : AccessibilityService() {
     }
   }
 }
+  
+  
