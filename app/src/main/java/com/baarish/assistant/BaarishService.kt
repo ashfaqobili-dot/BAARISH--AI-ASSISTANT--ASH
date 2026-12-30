@@ -79,14 +79,14 @@ class BaarishService : Service() {
           return
         }
         checkWake(h, "partial", false)
-      } catch (_: Exception) {}
+      } catch (_: Throwable) {}
     }
     override fun onResult(h: String?) {
       try { if (inOverlay) handleOverlayCmd(h) else checkWake(h, "text", true) }
-      catch (e: Exception) { mh.post { Toast.makeText(this@BaarishService, "Cmd err: ${e.message}", Toast.LENGTH_SHORT).show() } }
+      catch (t: Throwable) { mh.post { Toast.makeText(this@BaarishService, "Cmd err: ${t.message}", Toast.LENGTH_SHORT).show() } }
     }
     override fun onFinalResult(h: String?) {
-      try { if (inOverlay) handleOverlayCmd(h) else checkWake(h, "text", true) } catch (_: Exception) {}
+      try { if (inOverlay) handleOverlayCmd(h) else checkWake(h, "text", true) } catch (_: Throwable) {}
     }
     override fun onError(e: Exception?) {
       stopVosk(); setNotif("Mic error: ${e?.message}")
@@ -311,15 +311,24 @@ class BaarishService : Service() {
     val prefs = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
     val hasAnyKey = key.isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter").any { !prefs.getString(it, null).isNullOrEmpty() }
     Thread {
-      val r = if (hasAnyKey && isOnline()) gemini.sendMessage(key, u)
-      else offlineTools.tryDirectFallback(u)
-        ?: offlineTools.brain.recallOffline(u)
-        ?: "I'm offline right now, but I can call, speed dial, open apps, play NepTune, or set timers and alarms."
-      mh.post {
-        if (inOverlay) {
-          setEmotion(GeminiHelper.detectEmotion("$u $r"))
-          if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
-          speakBg(r, r.startsWith("Calling "))
+      try {
+        val r = if (hasAnyKey && isOnline()) gemini.sendMessage(key, u)
+        else offlineTools.tryDirectFallback(u)
+          ?: offlineTools.brain.recallOffline(u)
+          ?: "I'm offline right now, but I can call, speed dial, open apps, play NepTune, or set timers and alarms."
+        mh.post {
+          if (inOverlay) {
+            setEmotion(GeminiHelper.detectEmotion("$u $r"))
+            if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
+            speakBg(r, r.startsWith("Calling "))
+          }
+        }
+      } catch (t: Throwable) {
+        val msg = "${t.javaClass.simpleName}: ${t.localizedMessage ?: "failed"}"
+        prefs.edit().putString("last_crash", msg).apply()
+        mh.post {
+          Toast.makeText(this@BaarishService, "Err: $msg", Toast.LENGTH_LONG).show()
+          if (inOverlay) speakBg("Sorry, something went wrong.", false)
         }
       }
     }.start()
@@ -415,6 +424,3 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
-  
-  
-  
