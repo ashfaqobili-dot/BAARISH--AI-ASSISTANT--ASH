@@ -154,9 +154,9 @@ object SetupGuide {
     Step(
       key = "appinfo",
       badge = "STEP 7 • ANDROID 14–16 / MIUI",
-      title = "Allow Restricted Settings & Autostart",
-      why = "Newer phones block Finger Control & SMS until you allow Restricted Settings once.",
-      howTo = "In App Info: tap ⋮ (top-right) -> 'Allow restricted settings'. Also turn ON 'Autostart' if listed, then press Back.",
+      title = "Restricted Settings, Pop-ups & Autostart",
+      why = "HyperOS/MIUI and newer Android block Finger Control, SMS, and opening apps from background until enabled.",
+      howTo = "In App Info: 1) Tap ⋮ -> 'Allow restricted settings'. 2) Open 'Other permissions' -> turn ON 'Display pop-up windows while running in the background'. 3) Turn ON 'Autostart', then press Back.",
       btnText = "Open App Info →",
       isDone = { _ -> sawAppInfo },
       action = { a -> sawAppInfo = true; openAppInfo(a) }
@@ -342,4 +342,6 @@ object SetupGuide {
     catch (_: Exception) {}
   }
 }
+  
+  
   
