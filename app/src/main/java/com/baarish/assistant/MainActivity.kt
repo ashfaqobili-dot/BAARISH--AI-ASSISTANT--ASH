@@ -92,6 +92,7 @@ class MainActivity : AppCompatActivity() {
     if (!pendingWakeUp && !SetupGuide.startIfNeeded(this) && getActiveKey().isEmpty()) {
       startActivity(Intent(this, ConnectActivity::class.java))
     }
+    if (!pendingWakeUp) AppUpdater.check(this, manual = false)
   }
 
   private fun setupWebView() {
@@ -446,6 +447,7 @@ class MainActivity : AppCompatActivity() {
       prefs.edit().putString("speed_dials", out.toString()).apply()
     }
     @JavascriptInterface fun runGuidedSetup() = mainHandler.post { SetupGuide.resetAndLaunch(this@MainActivity) }
+    @JavascriptInterface fun checkUpdates() = mainHandler.post { AppUpdater.check(this@MainActivity, manual = true) }
     @JavascriptInterface fun getNativeState(): String {
       val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
       val mod = prefs.getString("active_model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
@@ -482,3 +484,4 @@ class MainActivity : AppCompatActivity() {
     @JavascriptInterface fun openSettings() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
   }
 }
+  
