@@ -269,6 +269,7 @@ class BaarishService : Service() {
     if (!inOverlay) return
     voskMode = "CMD"
     listenStartTs = System.currentTimeMillis()
+    ignoreEchoUntil = listenStartTs + 900L
     setState("LISTENING")
     setNotif("🎤 Listening for your command...")
     playChime()
@@ -296,6 +297,7 @@ class BaarishService : Service() {
     if (System.currentTimeMillis() < ignoreEchoUntil && txt.lowercase().split(Regex("\\s+")).all { it in wakeOnlyWords }) return
     voskMode = "BUSY"; voskSvc?.setPause(true)
     lastHeardDebug = txt
+    mh.post { Toast.makeText(this, "Heard: \"$txt\"", Toast.LENGTH_SHORT).show() }
     processHeardCommand(txt)
   }
 
@@ -320,7 +322,8 @@ class BaarishService : Service() {
           if (inOverlay) {
             setEmotion(GeminiHelper.detectEmotion("$u $r"))
             if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
-            speakBg(r, r.startsWith("Calling "))
+            val handoff = r.startsWith("Calling ") || r.startsWith("Opened ") || r.startsWith("Started Google Maps")
+            speakBg(r, handoff)
           }
         }
       } catch (t: Throwable) {
@@ -396,7 +399,8 @@ class BaarishService : Service() {
         } catch (_: Exception) {}
       }
     }
-  }private fun setEmotion(em: String) { mh.post { popGirl?.emotion = em; edgeView?.emotion = em } }
+  }
+  private fun setEmotion(em: String) { mh.post { popGirl?.emotion = em; edgeView?.emotion = em } }
 
   private fun hideGirlOverlay() {
     mh.post {
@@ -423,8 +427,6 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
-  
-  
   
   
   
