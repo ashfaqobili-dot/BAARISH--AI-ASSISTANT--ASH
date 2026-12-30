@@ -71,13 +71,27 @@ object ContactTools {
       "dialer", "dialing pad", "dialpad" -> "phone"
       "linkdin", "linked in" -> "linkedin"
       "nep tune", "neptun", "music", "music player" -> "neptune"
-      "spot if i", "spot a fly" -> "spotify"
+      "spot if i", "spot a fly", "spotifi" -> "spotify"
+      "flip card", "flip cart" -> "flipkart"
+      "pay tm", "pay team" -> "paytm"
+      "g pay", "google pay" -> "gpay"
+      "phone pay", "phone pe" -> "phonepe"
+      "snap chat" -> "snapchat"
+      "tell a gram", "tele gram" -> "telegram"
       else -> cleaned
     }
+    val qCompact = q.replace(Regex("[^a-z0-9]"), "")
     val pm = context.packageManager
     val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
     val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == q }
+      ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "") == qCompact }
       ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(q) }
+      ?: apps.firstOrNull { qCompact.length >= 3 && it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), "").contains(qCompact) }
+      ?: apps.filter { qCompact.length >= 4 }.minByOrNull {
+        editDist(it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), ""), qCompact)
+      }?.takeIf {
+        editDist(it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), ""), qCompact) <= 2
+      }
       ?: return "App '$query' not found."
     val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return "Cannot open ${match.loadLabel(pm)}."
     safeStart(context, launch); try { Thread.sleep(1000) } catch (_: Exception) {}
@@ -213,5 +227,4 @@ object ContactTools {
     }
   }
 }
-  
   
