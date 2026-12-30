@@ -69,7 +69,7 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
 
   private fun isEmotionalTone(text: String?): Boolean {
     val l = text?.lowercase() ?: return false
-    val cues = listOf("breath", "here for you", "here with you", "sorry", "heavy", "darling", "jaan", "bangaram", "alone", "rough", "cry", "pain", "proud of you", "hug")
+    val cues = listOf("breath", "here for you", "here with you", "sorry", "heavy", "alone", "rough", "cry", "pain", "proud of you", "hug")
     return cues.any { l.contains(it) }
   }
 
@@ -79,7 +79,8 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
     if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
 
     val gender = prefs.getString("voice_gender", "female") ?: "female"
-    val baseSpeed = prefs.getFloat("speech_speed", prefs.getFloat("tts_speed", 1.08f))
+    val baseSpeed = prefs.getFloat("speech_speed", prefs.getFloat("tts_speed", 1.15f))
+    val fastRate = (baseSpeed * 1.15f).coerceIn(1.0f, 1.85f)
     val soft = isEmotionalTone(sampleText)
     val matching = tts?.voices?.filter { it.locale.language == loc.language && !it.isNetworkConnectionRequired }?.sortedBy { it.name } ?: emptyList()
 
@@ -91,7 +92,7 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
       }
       tts?.voice = picked
     }
-    tts?.setSpeechRate(if (soft) (baseSpeed * 0.88f).coerceAtLeast(0.85f) else baseSpeed)
+    tts?.setSpeechRate(if (soft) (fastRate * 0.90f).coerceAtLeast(0.95f) else fastRate)
     tts?.setPitch(if (gender == "male") 0.85f else if (soft) 1.03f else 1.08f)
   }
   fun speak(text: String, allowBargeIn: Boolean = false, onDone: (() -> Unit)? = null) {
@@ -178,3 +179,4 @@ class VoiceEngine(private val context: Context) : TextToSpeech.OnInitListener {
 
   fun shutdown() { stop(); try { tts?.shutdown() } catch (_: Exception) {} }
 }
+  
