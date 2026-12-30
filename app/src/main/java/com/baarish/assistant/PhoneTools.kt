@@ -109,7 +109,7 @@ class PhoneTools(private val context: Context) {
     if (hasAny("call", "dial", "phone", "ring", "sim", "speed dial", "speedial", "emergency", "100", "108", "112", "sms", "text ", "message", "contact", "number", "save ", "record")) {
       picked += listOf("make_call", "speed_dial", "dial_number", "emergency_call", "search_contacts", "save_contact", "send_sms", "record_call")
     }
-    if (hasAny("whatsapp", "wa ", "status", "group", "unread", "digest", "catch me up", "location", "mute", "react", "save this number", "save number")) {
+    if (hasAny("whatsapp", "wa ", "what's up", "whats up", "status", "group", "unread", "digest", "catch me up", "location", "mute", "react", "save this number", "save number")) {
       picked += listOf("whatsapp_message", "whatsapp_call", "whatsapp_view_status", "whatsapp_upload_status", "whatsapp_read_chats", "whatsapp_unread_digest", "whatsapp_search_chat", "whatsapp_send_location", "whatsapp_save_number", "whatsapp_group_action", "read_notifications", "search_contacts", "save_contact")
       picked += screenTools
     }
@@ -398,7 +398,10 @@ class PhoneTools(private val context: Context) {
     }
     if (q.startsWith("open ") || q.startsWith("launch ")) {
       val targetApp = q.removePrefix("open ").removePrefix("launch ").removeSuffix(" app").trim()
-      if (targetApp.isNotEmpty()) return ContactTools.launchApp(context, targetApp)
+      if (targetApp.isNotEmpty()) {
+        val res = ContactTools.launchApp(context, targetApp)
+        if (!res.contains("not found")) return res
+      }
     }
     if (q in listOf("go back", "back")) return execute("press_navigation", JSONObject().put("action", "back"), "", "")
     if (q in listOf("go home", "home screen")) return execute("press_navigation", JSONObject().put("action", "home"), "", "")
@@ -409,3 +412,6 @@ class PhoneTools(private val context: Context) {
     return null
   }
 }
+  
+      
+  
