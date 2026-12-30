@@ -1,6 +1,8 @@
 package com.baarish.assistant
 
 import android.Manifest
+import android.app.ActivityOptions
+import android.app.PendingIntent
 import android.content.ContentProviderOperation
 import android.content.Context
 import android.content.Intent
@@ -23,10 +25,24 @@ object ContactTools {
   private var cacheTs = 0L
 
   fun safeStart(context: Context, intent: Intent) {
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
     mh.post {
-      val l = BaarishAccessibilityService.instance ?: context
-      try { l.startActivity(intent) } catch (_: Exception) { try { context.startActivity(intent) } catch (_: Exception) {} }
+      val acc = BaarishAccessibilityService.instance
+      if (acc != null) {
+        try { acc.startActivity(intent); return@post } catch (_: Exception) {}
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        try {
+          val opts = ActivityOptions.makeBasic().apply {
+            @Suppress("DEPRECATION")
+            setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+          }.toBundle()
+          val req = (System.currentTimeMillis() and 0x7FFF).toInt()
+          PendingIntent.getActivity(context, req, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE, opts).send()
+          return@post
+        } catch (_: Exception) {}
+      }
+      try { context.startActivity(intent) } catch (_: Exception) {}
     }
   }
 
@@ -47,15 +63,26 @@ object ContactTools {
 
   fun launchApp(context: Context, query: String): String {
     val cleaned = query.trim().lowercase().removePrefix("my ").removePrefix("the ").removeSuffix(" app").trim()
-    val q = when (cleaned) { "yt" -> "youtube"; "wa", "whats app" -> "whatsapp"; "mail", "mails", "email" -> "gmail"; "dialer", "dialing pad", "dialpad" -> "phone"; "linkdin" -> "linkedin"; "nep tune", "music", "music player" -> "neptune"; else -> cleaned }
+    val q = when (cleaned) {
+      "yt", "you tube", "u tube" -> "youtube"
+      "wa", "whats app", "what's app", "what's up", "whats up", "what app", "was up", "watt app", "watts up" -> "whatsapp"
+      "insta", "insta gram", "in sta" -> "instagram"
+      "mail", "mails", "email", "g mail", "jee mail" -> "gmail"
+      "dialer", "dialing pad", "dialpad" -> "phone"
+      "linkdin", "linked in" -> "linkedin"
+      "nep tune", "neptun", "music", "music player" -> "neptune"
+      "spot if i", "spot a fly" -> "spotify"
+      else -> cleaned
+    }
     val pm = context.packageManager
     val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-    val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == q } ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(q) } ?: return "App '$query' not found."
+    val match = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == q }
+      ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(q) }
+      ?: return "App '$query' not found."
     val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return "Cannot open ${match.loadLabel(pm)}."
     safeStart(context, launch); try { Thread.sleep(1000) } catch (_: Exception) {}
     return "Opened ${match.loadLabel(pm)}."
   }
-
   private fun loadAllContacts(context: Context): List<Pair<String, String>> {
     val now = System.currentTimeMillis()
     cachedList?.let { if (now - cacheTs < 60000L) return it }
@@ -82,7 +109,8 @@ object ContactTools {
     .replace("mummy", "mother").replace("ammi", "mother").replace("mom", "mother")
     .replace("daddy", "father").replace("papa", "father").replace("abbu", "father").replace("dad", "father")
     .replace("bhaiya", "bhai")
-    fun findMatches(context: Context, rawQuery: String): List<Pair<String, String>> {
+
+  fun findMatches(context: Context, rawQuery: String): List<Pair<String, String>> {
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
     val qRaw = rawQuery.replace(Regex("[^a-zA-Z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
     if (qRaw.isEmpty()) return emptyList()
@@ -115,7 +143,6 @@ object ContactTools {
     val topScore = scored.first().first
     return scored.filter { it.first == topScore }.map { it.second to it.third }
   }
-
   private fun editDist(a: String, b: String): Int {
     val dp = Array(a.length + 1) { IntArray(b.length + 1) }
     for (i in 0..a.length) dp[i][0] = i
@@ -186,3 +213,5 @@ object ContactTools {
     }
   }
 }
+  
+  
