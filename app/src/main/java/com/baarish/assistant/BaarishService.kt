@@ -64,28 +64,32 @@ class BaarishService : Service() {
   @Volatile private var inOverlay = false
   @Volatile private var voskMode = "WAKE"
   private var ignoreEchoUntil = 0L
+  private var listenStartTs = 0L
   private var silCnt = 0
   private var lastNotif = 0L
 
   private val vListener = object : VoskListener {
     override fun onPartialResult(h: String?) {
-      if (inOverlay) {
-        if (voskMode == "CMD" && !h.isNullOrEmpty()) {
-          val p = try { JSONObject(h).optString("partial", "").trim() } catch (_: Exception) { "" }
-          if (p.isNotEmpty()) { silCnt = 0; setNotif("🎤 Hearing: \"$p\"") }
+      try {
+        if (inOverlay) {
+          if (voskMode == "CMD" && !h.isNullOrEmpty()) {
+            val p = JSONObject(h).optString("partial", "").trim()
+            if (p.isNotEmpty()) { silCnt = 0; setNotif("🎤 Hearing: \"$p\"") }
+          }
+          return
         }
-        return
-      }
-      checkWake(h, "partial", false)
+        checkWake(h, "partial", false)
+      } catch (_: Exception) {}
     }
     override fun onResult(h: String?) {
-      if (inOverlay) handleOverlayCmd(h) else checkWake(h, "text", true)
+      try { if (inOverlay) handleOverlayCmd(h) else checkWake(h, "text", true) }
+      catch (e: Exception) { mh.post { Toast.makeText(this@BaarishService, "Cmd err: ${e.message}", Toast.LENGTH_SHORT).show() } }
     }
     override fun onFinalResult(h: String?) {
-      if (inOverlay) handleOverlayCmd(h) else checkWake(h, "text", true)
+      try { if (inOverlay) handleOverlayCmd(h) else checkWake(h, "text", true) } catch (_: Exception) {}
     }
     override fun onError(e: Exception?) {
-      stopVosk(); setNotif("Mic retrying...")
+      stopVosk(); setNotif("Mic error: ${e?.message}")
       if (isRunning && (!waking || inOverlay)) mh.postDelayed({ startVosk(); if (inOverlay && voskMode == "CMD") voskSvc?.setPause(false) }, 600)
     }
     override fun onTimeout() {}
@@ -264,29 +268,32 @@ class BaarishService : Service() {
   private fun listenInOverlay() {
     if (!inOverlay) return
     voskMode = "CMD"
+    listenStartTs = System.currentTimeMillis()
     setState("LISTENING")
     setNotif("🎤 Listening for your command...")
+    playChime()
     if (voskSvc == null) startVosk()
     mh.postDelayed({
-      if (inOverlay && voskMode == "CMD") voskSvc?.setPause(false)
-    }, 180)
+      if (inOverlay && voskMode == "CMD") {
+        try { voskSvc?.setPause(false) }
+        catch (e: Exception) { Toast.makeText(this, "Mic resume err: ${e.message}", Toast.LENGTH_SHORT).show() }
+      }
+    }, 220)
   }
 
   private fun handleOverlayCmd(jsonStr: String?) {
     if (!inOverlay || voskMode != "CMD" || jsonStr.isNullOrEmpty()) return
     val txt = try { JSONObject(jsonStr).optString("text", "").trim() } catch (_: Exception) { "" }
     if (txt.isEmpty()) {
-      silCnt++
-      if (silCnt >= 3) {
+      if (System.currentTimeMillis() - listenStartTs > 3500L) silCnt++
+      if (silCnt >= 5) {
         voskMode = "BUSY"; voskSvc?.setPause(true)
         inOverlay = false; speakBg("Going back to sleep.", true)
       }
       return
     }
     val wakeOnlyWords = setOf("hey", "hi", "ok", "rain", "reign", "rane", "ash", "baby", "babies", "bro", "grow", "pro", "baarish", "barish", "bareesh", "irish")
-    if (System.currentTimeMillis() < ignoreEchoUntil && txt.lowercase().split(Regex("\\s+")).all { it in wakeOnlyWords }) {
-      return
-    }
+    if (System.currentTimeMillis() < ignoreEchoUntil && txt.lowercase().split(Regex("\\s+")).all { it in wakeOnlyWords }) return
     voskMode = "BUSY"; voskSvc?.setPause(true)
     lastHeardDebug = txt
     processHeardCommand(txt)
@@ -408,3 +415,6 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
+  
+  
+  
