@@ -182,12 +182,12 @@ class GeminiHelper(private val context: Context) {
     if (imgB64 != null && mime != null) parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", imgB64)))
     val turnIndex = geminiHistory.length()
     geminiHistory.put(JSONObject().put("role", "user").put("parts", parts))
-    while (geminiHistory.length() > 20) geminiHistory.remove(0)
+    while (geminiHistory.length() > 12) geminiHistory.remove(0)
 
     try {
       for (step in 0..11) {
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
-        val genCfg = JSONObject().put("maxOutputTokens", 450)
+        val genCfg = JSONObject().put("maxOutputTokens", 350)
         if (model == "gemini-3.5-flash-lite") genCfg.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
         val payload = JSONObject()
           .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPromptText(userText)))))
@@ -227,7 +227,7 @@ class GeminiHelper(private val context: Context) {
         .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:$mime;base64,$imgB64")))
       openAiHistory.put(JSONObject().put("role", "user").put("content", contentArr))
     } else openAiHistory.put(JSONObject().put("role", "user").put("content", userText))
-    while (openAiHistory.length() > 20) openAiHistory.remove(0)
+    while (openAiHistory.length() > 12) openAiHistory.remove(0)
 
     val endpoint = when (provider) {
       "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
@@ -241,7 +241,7 @@ class GeminiHelper(private val context: Context) {
       for (step in 0..11) {
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPromptText(userText)))
         for (i in 0 until openAiHistory.length()) msgs.put(openAiHistory.get(i))
-        val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true, userText)).put("max_tokens", 450)
+        val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true, userText)).put("max_tokens", 350)
         val resp = httpPostJson(URL(endpoint), payload, headers)
         if (resp.has("error")) { lastFailMsg = resp.getJSONObject("error").optString("message", "Error"); rollback(provider, turnIndex); return null }
         val msg = resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: run { rollback(provider, turnIndex); return null }
@@ -272,7 +272,7 @@ class GeminiHelper(private val context: Context) {
     val conn = (url.openConnection() as HttpURLConnection).apply {
       requestMethod = "POST"; setRequestProperty("Content-Type", "application/json")
       extraHeaders?.forEach { (k, v) -> setRequestProperty(k, v) }
-      connectTimeout = 10000; readTimeout = 20000; doOutput = true
+      connectTimeout = 8000; readTimeout = 15000; doOutput = true
     }
     OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
     val stream = if (conn.responseCode in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
