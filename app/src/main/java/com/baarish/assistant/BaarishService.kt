@@ -200,12 +200,12 @@ class BaarishService : Service() {
     getSystemService(NotificationManager::class.java).notify(102, n)
     try { (BaarishAccessibilityService.instance ?: this).startActivity(wi) } catch (_: Exception) { waking = false; voskMode = "WAKE"; startVosk() }
   }
-  private fun isOnline(): Boolean {
+  private fun isOnline(): Boolean = try {
     val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     val net = cm.activeNetwork ?: return false
     val caps = cm.getNetworkCapabilities(net) ?: return false
-    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-  }
+    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+  } catch (_: Exception) { true }
 
   private fun normalizeSpokenNumbers(raw: String): String {
     val pairs = listOf(
@@ -396,8 +396,7 @@ class BaarishService : Service() {
         } catch (_: Exception) {}
       }
     }
-  }
-  private fun setEmotion(em: String) { mh.post { popGirl?.emotion = em; edgeView?.emotion = em } }
+  }private fun setEmotion(em: String) { mh.post { popGirl?.emotion = em; edgeView?.emotion = em } }
 
   private fun hideGirlOverlay() {
     mh.post {
@@ -424,3 +423,8 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
+  
+  
+  
+  
+  
