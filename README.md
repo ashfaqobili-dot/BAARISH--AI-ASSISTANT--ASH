@@ -1,92 +1,83 @@
-# 🌧️ BAARISH AI — Autonomous Android Companion & Zero-Touch Phone Agent
+# 🌧️ BAARISH AI — Autonomous Android & Laptop AI Companion
 
-**Baarish AI** (with **Ash** male persona mode) is an autonomous, voice-first Android assistant and phone automation agent built in **Kotlin + WebView**. Combining multi-provider LLM reasoning, an interactive Sci-Fi HUD, built-in offline Vosk speech recognition, SQLite TF-IDF long-term memory, and Android Accessibility automation, Baarish executes complex multi-step tasks across apps without requiring manual screen taps.
-
----
-
-## ✨ Core Intelligence & Voice Architecture
-
-### 🧠 Multi-Model Brain & Speed
-- **Multi-Provider AI with Automatic Fallbacks (`GeminiHelper.kt`):** Supports **Google Gemini** (`gemini-3.5-flash-lite` with minimal thinking config), **Groq**, **OpenRouter** (OAuth & API key), and **OpenAI**, seamlessly falling back across models and providers on network or quota errors.
-- **3x Faster Smart Tool Filtering (`PhoneTools.kt`):** Dynamically selects only the relevant 4–15 tool schemas per user intent instead of sending all 50+ schemas on every turn.
-- **Live Screen Sight (`BaarishAccessibilityService.kt` + Vision):** On Android 11+, captures the active screen via `takeScreenshot()` and routes it directly into Vision AI—allowing Baarish to read, explain, or solve quizzes, images, and errors on screen.
-- **Long-Term SQLite Memory (`MemoryBrain.kt`):** Learns user facts, relationships (*brother, boss, mom*), addresses, preferences, and time-of-day habits using on-device **TF-IDF cosine similarity** and offline recall.
-- **Emotion-Aware HUD & Persona (`app.js`, `OverlayViews.kt`):** Detects user mood (`CALM`, `CARING`, `HAPPY`, `SAD`, `ANGRY`) and dynamically adapts aura colors, emotion badges, and speech tone.
-
-### 🎙️ Always-On Wake Word & Built-In Offline Mode
-- **Background Vosk Wake Listener (`BaarishService.kt`):** Listens hands-free (even on lock screen) for *"Rain"*, *"Ash"*, *"Baby"*, *"Bro"*, or *"Hi"* and launches the floating anime overlay.
-- **Automatic Built-In Vosk Offline Mode:** When internet is unavailable or Google `SpeechRecognizer` fails, the overlay automatically switches to the bundled **Vosk offline speech model**, normalizes spoken number words, and executes offline actions locally.
-- **Multilingual Indian Voice Support:** Supports English (India/Hinglish), Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, Urdu, and international English/European locales.
-- ---
-
-## 🤖 Zero-Touch App & System Automation
-
-Powered by **`BaarishAccessibilityService.kt`** (app-aware UI tree, smart container text extraction, `ACTION_CLICK` + gesture fallback, `scrollAndTap`, and IME typing):
-
-- **WhatsApp Expert (`WhatsAppTools.kt`):**
-  - Voice & video calls (with speakerphone support) and smart message sending.
-  - **Step-by-Step Status Upload** (guides Text vs Photo/Video status and confirms before posting) + Status viewing, liking, and replying.
-  - **Unread & Missed Calls Digest**, group chat summarization, in-chat keyword search, current/live location sharing, saving unknown numbers from screen, muting groups, and message reactions.
-- **Instagram Expert (`InstagramTools.kt`):**
-  - Hands-free **Reels** (open, scroll next/previous, like, save, comment, share), **DMs** (inbox, read, reply), Stories, Feed, Search, Profiles, Follow, Notifications, and step-by-step uploads.
-- **Gmail & LinkedIn (`OfficeTools.kt`):**
-  - Read, unread filter (`is:unread`), spam check, search, reply, draft, and send Gmail—with automatic Contact email resolution.
-  - Open LinkedIn feed, notifications, messages, search, and draft/publish posts.
-- **YouTube & NepTune (`AppAgentTools.kt`):**
-  - Play top YouTube search results, pause/next, like, and **skip ads** automatically.
-  - Search and control **NepTune** music (`play`, `pause`, `next`, `shuffle`, `repeat`, `like`, `playlists`).
-- **Google Maps & Device Control (`SystemTools.kt`):**
-  - Nearby search with place/rating readout and hands-free **Directions → Start** navigation.
-  - Wi-Fi auto-connect, Bluetooth pairing, Brightness, Volume, Ringer/DND, Hotspot, Airplane Mode, Screen Timeout, Notifications summary, and Lock Screen.
-- **Contacts, Speed Dial & Reminders (`ContactTools.kt`, `ReminderHelper.kt`):**
-  - 1ms cached contact lookup with Indian phonetic aliases (*saab/sahb, mom/mother, dad/father, bhai/bhaiya*), unified Speed Dial (`"call speed dial Naresh"`), SIM calls, SMS, Calendar CRUD, and scheduled reminders.
+**Baarish AI** (with **Ash** male persona option) is a fast, context-aware AI assistant and zero-touch automation agent available for **Android (Kotlin + WebView)** and **Laptop/Desktop (Windows, macOS & Linux)**.
 
 ---
 
-## ⚡ Unique Productivity & Sci-Fi HUD Features
+## ✨ Key Features (Android & Desktop)
 
-- **9-Step Guided Setup Walkthrough (`SetupGuide.kt`):** Automatically walks first-time users through every required Android permission on launch with live ✅/❌ auto-detection on return from Settings.
-- **Interactive Rotating Sci-Fi Login HUD (`ConnectActivity.kt`):** Counter-rotating concentric HUD rings (`hud_cyan`) with touch-movable 3D parallax and translucent glass cards on the AI Brain & Sign-In screen.
-- **Offline Expense & "Udhaar" Tracker (`UniqueTools.kt`):** Log daily expenses (*"Spent 180 on auto"*) and track money owed (*"ashfaq owes me 500"*) locally in SQLite.
-- **Anti-Distraction Study Focus Guardian:** Activates DND and automatically redirects away from distracting apps (Instagram, YouTube, Snapchat) during focus sessions.
-- **Morning/Night Daily Briefing, Voice Macros & Selfie Timer:** One-command weather/calendar/money/notification briefings, *Sleep / Gym / Driving / Study* macros (plus custom saved routines), mood comfort care, and countdown voice selfies.
+### 🧠 Multi-Model Brain & Sign-In Options
+- **5 AI Providers:** Supports **Google Gemini**, **ChatGPT (OpenAI)**, **Claude (Anthropic)**, **Groq**, and **OpenRouter** with automatic fallback.
+- **Fast API Mode vs Sign-In Mode:** Connect directly with an API key for instant responses, or use **1-Tap Sign In (OpenRouter • Google/GitHub)** without manually pasting keys.
+- **3x Faster Smart Tool Filtering:** Dynamically sends only relevant tool schemas per command.
+- **Long-Term SQLite Memory (`MemoryBrain`):** Learns user facts, relationships (*brother, boss, mom*), addresses, and daily habits using on-device TF-IDF cosine similarity + offline recall.
+
+### 👁️ Real-Time Screen, Shopping & PDF Intelligence
+- **Real-Time Screen Awareness (Permission-Gated):** Captures your active screen only when explicitly permitted and requested—understanding open websites, browser tabs, apps, images, and documents, and remembering context for follow-ups.
+- **Intelligent Shopping Assistant:** Compares prices, ratings, discounts, reviews, and specs on shopping pages (*"Should I buy this?"*, *"Which is better?"*, *"Is this worth the price?"*).
+- **PDF & Document Intelligence:** Reads opened PDFs or visible questions on screen and gives step-by-step, exam-ready explanations for math, coding, engineering, and any subject.
+---
+
+## 📱 Android App Highlights (`com.baarish.assistant`)
+
+- **Always-On Vosk Wake Word & Built-In Offline Mode (`BaarishService.kt`):** Responds to *"Rain"*, *"Ash"*, *"Baby"*, *"Bro"*, or *"Hi"* in the background/lock screen with a floating anime overlay—and automatically runs offline commands (calls, Speed Dial, alarms, timers, apps, NepTune, Spotify, expenses, memory) via Vosk when internet is off.
+- **Universal Zero-Touch Phone Control (`BaarishAccessibilityService.kt`):** Operates apps hands-free (`open_app` → `read_screen` → auto-search `type_text` → `scrollAndTap` → verify):
+  - **WhatsApp (`WhatsAppTools`):** Calls, messages, step-by-step Status Upload, Status like/reply, Unread & Missed Calls Digest, group summaries, in-chat search, live location sharing, saving unknown numbers from screen, muting groups, and reactions.
+  - **Instagram (`InstagramTools`):** Reels (open/scroll/like/save/comment/share), DMs (inbox/read/reply), Stories, Feed, Search, Profiles, Follow & step-by-step Uploads.
+  - **Gmail & LinkedIn (`OfficeTools`):** Inbox, unread (`is:unread`), spam, search, read, reply, draft & send Gmail (with contact email lookup); LinkedIn notifications, messages, search & posts.
+  - **YouTube, Spotify & NepTune (`AppAgentTools`):** Auto-play, search, pause/next, skip YouTube ads & like; search & play tracks in Spotify and NepTune.
+  - **Google Maps & System Control (`SystemTools`):** Nearby search with ratings readout, hands-free Directions → Start, Wi-Fi, Bluetooth, Brightness, Volume, Ringer/DND, Hotspot, Airplane Mode, Notifications & Lock Screen.
+- **Unique Productivity Tools (`UniqueTools.kt`):** Offline Expense & "Udhaar" tracker, Morning/Night Daily Briefing, *Sleep / Gym / Driving / Study* Voice Macros, Anti-Distraction Study Focus Guardian, Mood Comfort Care & Voice Selfie Timer.
+- **9-Step Guided Setup & Play-Store-Style Auto-Updater (`SetupGuide.kt`, `AppUpdater.kt`):** Onboards first-time users step-by-step through all permissions and checks GitHub Releases for 1-tap in-app APK updates.
 - ---
 
-## 🏗️ Project Architecture (`com.baarish.assistant`)
+## 💻 How to Download & Run on Laptop (Windows / macOS / Linux)
 
-| Component | Responsibility |
+**Baarish Desktop** (`BaarishDesktop/`) provides an **Always-On-Top floating window**, active window awareness, explicit-permission Screen Sight, PDF reader, Shopping Assistant, spoken TTS, and **`Ctrl+Alt+B`** voice shortcut.
+
+### Option A: Download Without Git (Easiest)
+1. Open **https://github.com/ashfaqobili-dot/BAARISH--AI-ASSISTANT--ASH** in your laptop browser.
+2. Click the green **`<> Code`** button → **`Download ZIP`**.
+3. Extract the downloaded ZIP file and open the **`BaarishDesktop`** folder inside it.
+4. Open Terminal / Command Prompt inside the `BaarishDesktop` folder and run:
+   ```bash
+   pip install -r requirements.txt
+   python baarish_desktop.py
+   git clone https://github.com/ashfaqobili-dot/BAARISH--AI-ASSISTANT--ASH.git
+cd BAARISH--AI-ASSISTANT--ASH/BaarishDesktop
+pip install -r requirements.txt
+python baarish_desktop.py
+---
+
+### `README.md` — Part 4 of 4
+**Paste directly BELOW:** `- Once running, click **`⚙️ Settings`** ...`
+
+```markdown
+---
+
+## 🏗️ Project Architecture
+
+### Android (`app/src/main/java/com/baarish/assistant/`)
+| File | Responsibility |
 | :--- | :--- |
-| `MainActivity.kt` | WebView HUD host, `BaarishBridge` JS interface, IME keyboard handling & Permissions Checklist |
-| `SetupGuide.kt` | Automatic 9-step naive-user onboarding walkthrough with live permission state tracking |
-| `ConnectActivity.kt` | AI provider login (Gemini, Groq, OpenRouter OAuth, OpenAI) + animated rotating Sci-Fi HUD |
-| `BaarishService.kt` | Foreground Vosk wake listener, floating overlay & built-in offline Vosk command engine |
-| `BaarishAccessibilityService.kt` | Screen reader, smart card labeling, `scrollAndTap`, Focus Guardian & `takeScreenshot` vision |
-| `GeminiHelper.kt` | Multi-provider LLM loop, Live Screen Sight, emotion detection & expert playbooks |
-| `PhoneTools.kt` | 50+ tool schemas, Smart Tool Filtering, execution router & instant offline fallback engine |
-| `MemoryBrain.kt` | SQLite TF-IDF long-term memory, habit tracker, relationship learner & offline recall |
-| `UniqueTools.kt` | Daily briefing, offline Expense/Udhaar SQLite tracker, Voice Macros, Selfie Timer & Comfort Care |
-| `WhatsAppTools.kt` / `InstagramTools.kt` | Full zero-touch WhatsApp & Instagram automation |
-| `OfficeTools.kt` / `SystemTools.kt` / `AppAgentTools.kt` | Gmail, LinkedIn, Notes, Math, Call Recorder, Maps, Wi-Fi/BT/Hardware, YouTube & NepTune |
-| `ContactTools.kt` / `ReminderHelper.kt` / `CalendarTools.kt` / `NetTools.kt` | Cached contacts, unified Speed Dial, alarms/reminders, Calendar CRUD, web search & weather |
-| `assets/` (`index.html`, `style.css`, `app.js`, `connect.html`, `hud_cyan.png`) | Sci-Fi HUD frontend, chat UI, waveform canvas & holographic login assets |
+| `MainActivity.kt` / `SetupGuide.kt` | WebView HUD host, JS bridge, keyboard IME focus & 9-step permission walkthrough |
+| `ConnectActivity.kt` / `AppUpdater.kt` | Fast API + OpenRouter OAuth login screen & GitHub Releases in-app APK auto-updater |
+| `BaarishService.kt` / `VoiceEngine.kt` | Always-on Vosk wake listener, floating overlay, single-mic offline Vosk & fast TTS |
+| `BaarishAccessibilityService.kt` | Screen reader, smart card text, auto-search typing, Focus Guardian & `takeScreenshot` |
+| `GeminiHelper.kt` / `PhoneTools.kt` | Gemini/OpenAI/Claude/Groq/OpenRouter loop, Smart Tool Filtering & offline fallback |
+| `MemoryBrain.kt` / `UniqueTools.kt` | SQLite TF-IDF memory, offline Expense/Udhaar tracker, Daily Briefing, Macros & Selfie |
+| `WhatsAppTools.kt` / `InstagramTools.kt` | Zero-touch WhatsApp & Instagram automation |
+| `OfficeTools.kt` / `SystemTools.kt` / `AppAgentTools.kt` | Gmail, LinkedIn, Maps, Wi-Fi/BT/Hardware, YouTube, Spotify & NepTune |
+| `ContactTools.kt` / `ReminderHelper.kt` | 1ms cached contacts, Indian aliases, unified Speed Dial, Calendar & Reminders |
 
----
-
-## 💬 Example Voice Commands
-
-- **Offline / Instant:** *"Call speed dial ashfaq"*, *"Set timer for 5 minutes"*, *"Spent 150 on coffee"*, *"Naresh owes me 500"*, *"Start study mode for 45 minutes"*, *"Sleep mode"*
-- **Social & Apps:** *"Catch me up on WhatsApp"*, *"Upload a WhatsApp status"*, *"Next reel"*, *"Like this reel"*, *"Check my unread Gmail"*, *"Find best biryani near me on Maps"*
-- **Screen Vision:** *"What's on my screen?"*, *"Solve this question on screen"*
-
----
-
-## ⚙️ Setup & Installation
-
-1. Build and install the Android APK via Android Studio or GitHub Actions.
-2. Open **Baarish AI** — the **9-Step Guided Setup** automatically guides you through Runtime Permissions, Unrestricted Battery, Floating Overlay, Modify System Settings, DND Access, Lock-Screen Wake, Restricted Settings (`⋮ → Allow restricted settings` in App Info), Finger Screen Control, and Wake Word activation.
-3. Place your cyan HUD asset (`hud_cyan.png` or `.jpg`) in `app/src/main/assets/` for the rotating Login HUD.
-4. Connect a **Gemini, Groq, OpenRouter, or OpenAI** key in **AI Brain & Sign-In** (or use offline voice commands immediately).
+### Laptop (`BaarishDesktop/`)
+| File | Responsibility |
+| :--- | :--- |
+| `baarish_desktop.py` | Always-on-top floating UI, explicit screen consent, PDF picker, voice & `Ctrl+Alt+B` hotkey |
+| `ai_brain.py` | Multi-provider vision/PDF/shopping brain (`Gemini`, `ChatGPT`, `Claude`, `Groq`, `OpenRouter`) |
+| `requirements.txt` | Python dependencies (`requests`, `mss`, `pillow`, `pypdf`, `pynput`, `pyttsx3`, `SpeechRecognition`) |
 
 ---
 
 *Built with ❤️ by **Ashfaq**.*
+- 
