@@ -102,10 +102,7 @@ class BaarishService : Service() {
     nm.createNotificationChannel(NotificationChannel("wk_ch", "Baarish Wake", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
     gemini = GeminiHelper(this)
     offlineTools = PhoneTools(this)
-    voice = VoiceEngine(this).apply {
-      onSpeechWord = { popGirl?.pulseMouth() }
-      onBargeIn = { if (inOverlay) mh.post { playChime(); listenInOverlay() } }
-    }
+    voice = VoiceEngine(this).apply { onSpeechWord = { popGirl?.pulseMouth() } }
     wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
   }
 
@@ -207,14 +204,21 @@ class BaarishService : Service() {
     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
   } catch (_: Exception) { true }
 
-  private fun normalizeSpokenNumbers(raw: String): String {
+  private fun cleanVoskTranscript(raw: String): String {
+    var out = raw
+      .replace(Regex("\\b(what's up|whats up|what app|what's app|was up|watt app)\\b", RegexOption.IGNORE_CASE), "whatsapp")
+      .replace(Regex("\\b(you tube|u tube)\\b", RegexOption.IGNORE_CASE), "youtube")
+      .replace(Regex("\\b(insta gram|in sta)\\b", RegexOption.IGNORE_CASE), "instagram")
+      .replace(Regex("\\b(g mail|jee mail)\\b", RegexOption.IGNORE_CASE), "gmail")
+      .replace(Regex("\\b(spot if i|spot a fly|spotifi)\\b", RegexOption.IGNORE_CASE), "spotify")
+      .replace(Regex("\\b(nep tune|neptun)\\b", RegexOption.IGNORE_CASE), "neptune")
+      .replace(Regex("\\b(speedy dial|speed isle)\\b", RegexOption.IGNORE_CASE), "speed dial")
     val pairs = listOf(
       "forty five" to "45", "thirty" to "30", "forty" to "40", "fifty" to "50", "sixty" to "60",
       "twenty" to "20", "fifteen" to "15", "twelve" to "12", "eleven" to "11", "ten" to "10",
       "nine" to "9", "eight" to "8", "seven" to "7", "six" to "6", "five" to "5",
       "four" to "4", "three" to "3", "two" to "2", "one" to "1", "zero" to "0"
     )
-    var out = raw
     for ((w, d) in pairs) out = out.replace(Regex("\\b$w\\b", RegexOption.IGNORE_CASE), d)
     return out
   }
@@ -261,7 +265,7 @@ class BaarishService : Service() {
     val clean = text.replace("*", "").replace("#", "")
     voskMode = "BUSY"; voskSvc?.setPause(true)
     setState("SPEAKING")
-    voice.speak(clean, allowBargeIn = !stopAfter) {
+    voice.speak(clean, allowBargeIn = false) {
       mh.post { if (stopAfter || !inOverlay) finishOverlay() else listenInOverlay() }
     }
   }
@@ -279,7 +283,7 @@ class BaarishService : Service() {
         try { voskSvc?.setPause(false) }
         catch (e: Exception) { Toast.makeText(this, "Mic resume err: ${e.message}", Toast.LENGTH_SHORT).show() }
       }
-    }, 220)
+    }, 180)
   }
 
   private fun handleOverlayCmd(jsonStr: String?) {
@@ -296,34 +300,39 @@ class BaarishService : Service() {
     val wakeOnlyWords = setOf("hey", "hi", "ok", "rain", "reign", "rane", "ash", "baby", "babies", "bro", "grow", "pro", "baarish", "barish", "bareesh", "irish")
     if (System.currentTimeMillis() < ignoreEchoUntil && txt.lowercase().split(Regex("\\s+")).all { it in wakeOnlyWords }) return
     voskMode = "BUSY"; voskSvc?.setPause(true)
-    lastHeardDebug = txt
-    mh.post { Toast.makeText(this, "Heard: \"$txt\"", Toast.LENGTH_SHORT).show() }
-    processHeardCommand(txt)
+    val cleaned = cleanVoskTranscript(txt)
+    lastHeardDebug = cleaned
+    mh.post { Toast.makeText(this, "Heard: \"$cleaned\"", Toast.LENGTH_SHORT).show() }
+    processHeardCommand(cleaned)
   }
 
-  private fun processHeardCommand(rawU: String) {
+  private fun processHeardCommand(u: String) {
     if (!inOverlay) return
-    val u = normalizeSpokenNumbers(rawU)
     silCnt = 0; setState("THINKING"); setEmotion(GeminiHelper.detectEmotion(u))
     val l = u.lowercase()
-    if (l in listOf("bye", "goodbye", "stop", "exit") || l.contains("bye baarish") || l.contains("that's all")) {
+    if (l in listOf("bye", "goodbye", "stop", "exit", "no", "nothing", "that's all", "thats all") || l.contains("bye baarish") || l.contains("no thanks")) {
       inOverlay = false; speakBg("Okay, call me anytime!", true); return
     }
     val key = getKey()
     val prefs = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
-    val hasAnyKey = key.isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter").any { !prefs.getString(it, null).isNullOrEmpty() }
+    val hasAnyKey = key.isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter", "key_claude").any { !prefs.getString(it, null).isNullOrEmpty() }
     Thread {
       try {
-        val r = if (hasAnyKey && isOnline()) gemini.sendMessage(key, u)
+        val rawReply = if (hasAnyKey && isOnline()) gemini.sendMessage(key, u)
         else offlineTools.tryDirectFallback(u)
           ?: offlineTools.brain.recallOffline(u)
-          ?: "I'm offline right now, but I can call, speed dial, open apps, play NepTune, or set timers and alarms."
+          ?: "I'm offline right now, but I can call, speed dial, open apps, play music, or set timers and alarms."
+
+        val closeAfter = rawReply.startsWith("Calling ")
+        val finalReply = if (!closeAfter && !rawReply.contains("?") && (rawReply.startsWith("Opened ") || rawReply.startsWith("Sent ") || rawReply.startsWith("Playing "))) {
+          "$rawReply Anything else I can do?"
+        } else rawReply
+
         mh.post {
           if (inOverlay) {
-            setEmotion(GeminiHelper.detectEmotion("$u $r"))
-            if (r.startsWith("AI error")) Toast.makeText(this@BaarishService, r, Toast.LENGTH_SHORT).show()
-            val handoff = r.startsWith("Calling ") || r.startsWith("Opened ") || r.startsWith("Started Google Maps")
-            speakBg(r, handoff)
+            setEmotion(GeminiHelper.detectEmotion("$u $finalReply"))
+            if (finalReply.startsWith("AI error")) Toast.makeText(this@BaarishService, finalReply, Toast.LENGTH_SHORT).show()
+            speakBg(finalReply, closeAfter)
           }
         }
       } catch (t: Throwable) {
@@ -427,6 +436,7 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
+  
   
   
   
