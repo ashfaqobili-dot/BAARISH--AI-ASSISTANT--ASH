@@ -16,8 +16,11 @@ import java.util.Locale
 class GeminiHelper(private val context: Context) {
   private val geminiHistory = JSONArray()
   private val openAiHistory = JSONArray()
+  private val claudeHistory = JSONArray()
   private var lastProvider = ""
   private var lastFailMsg = ""
+  private var lastScreenCtx = ""
+  private var lastScreenTs = 0L
   private val tools = PhoneTools(context)
 
   companion object {
@@ -36,6 +39,8 @@ class GeminiHelper(private val context: Context) {
   fun clearHistory() {
     while (geminiHistory.length() > 0) geminiHistory.remove(0)
     while (openAiHistory.length() > 0) openAiHistory.remove(0)
+    while (claudeHistory.length() > 0) claudeHistory.remove(0)
+    lastScreenCtx = ""; lastScreenTs = 0L
   }
 
   fun sendMessage(fallbackKey: String, userText: String): String = sendInternal(fallbackKey, userText, null, null)
@@ -69,13 +74,23 @@ class GeminiHelper(private val context: Context) {
     if (imgBase64 == null && creatorTriggers.any { q.contains(it) }) return "ashfaq"
     var actualB64 = imgBase64
     var actualMime = mime
-    if (actualB64 == null && listOf(
-        "what's on my screen", "whats on my screen", "what is on my screen",
-        "look at my screen", "see my screen", "explain this screen", "explain my screen",
-        "solve this on screen", "solve question on screen", "what am i looking at"
-      ).any { q.contains(it) }) {
-      val cap = BaarishAccessibilityService.instance?.captureScreenBase64()
-      if (cap != null) { actualB64 = cap; actualMime = "image/jpeg" }
+    val screenNeeds = listOf(
+      "on my screen", "on screen", "my screen", "this screen", "looking at",
+      "should i buy", "which is better", "worth the price", "worth buying", "compare this", "compare these",
+      "this product", "this item", "price", "discount", "review", "rating",
+      "this pdf", "this document", "this question", "solve this", "explain this"
+    )
+    if (actualB64 == null && screenNeeds.any { q.contains(it) }) {
+      val acc = BaarishAccessibilityService.instance
+      if (acc != null) {
+        val summary = acc.readScreenSummary()
+        if (summary.isNotBlank() && !summary.startsWith("Cannot read")) {
+          lastScreenCtx = summary.take(1800)
+          lastScreenTs = System.currentTimeMillis()
+        }
+        val cap = acc.captureScreenBase64()
+        if (cap != null) { actualB64 = cap; actualMime = "image/jpeg" }
+      }
     }
 
     if (actualB64 == null) tools.brain.autoLearnFromUser(userText)
@@ -98,6 +113,7 @@ class GeminiHelper(private val context: Context) {
     val backupList = listOf(
       Triple("groq", prefs.getString("key_groq", null), "llama-3.3-70b-versatile"),
       Triple("gemini", prefs.getString("key_gemini", null), "gemini-3.5-flash-lite"),
+      Triple("claude", prefs.getString("key_claude", null), "claude-sonnet-4-20250514"),
       Triple("openrouter", prefs.getString("key_openrouter", null), "openrouter/free")
     )
     for ((bProv, bKey, bModel) in backupList) {
@@ -117,10 +133,13 @@ class GeminiHelper(private val context: Context) {
     } else listOf(primaryModel)
 
     for (m in modelsToTry) {
-      val snap = if (provider == "gemini") geminiHistory.length() else openAiHistory.length()
+      val snap = when (provider) { "gemini" -> geminiHistory.length(); "claude" -> claudeHistory.length(); else -> openAiHistory.length() }
       try {
-        val res = if (provider == "gemini") runGeminiLoop(apiKey, m, userText, imgB64, mime)
-        else runOpenAiLoop(provider, apiKey, m, userText, imgB64, mime)
+        val res = when (provider) {
+          "gemini" -> runGeminiLoop(apiKey, m, userText, imgB64, mime)
+          "claude" -> runClaudeLoop(apiKey, m, userText, imgB64, mime)
+          else -> runOpenAiLoop(provider, apiKey, m, userText, imgB64, mime)
+        }
         if (res != null) return res
       } catch (_: UnknownHostException) {
         rollback(provider, snap); lastFailMsg = "No internet connection."; return null
@@ -132,7 +151,7 @@ class GeminiHelper(private val context: Context) {
   }
 
   private fun rollback(provider: String, targetLen: Int) {
-    val arr = if (provider == "gemini") geminiHistory else openAiHistory
+    val arr = when (provider) { "gemini" -> geminiHistory; "claude" -> claudeHistory; else -> openAiHistory }
     while (arr.length() > targetLen) arr.remove(arr.length() - 1)
   }
   private fun systemPromptText(userQuery: String): String {
@@ -142,6 +161,7 @@ class GeminiHelper(private val context: Context) {
     val isAshfaq = userName.lowercase().contains("ashfaq")
     val situation = tools.brain.buildSituationContext(userQuery)
     val fullDate = SimpleDateFormat("yyyy-MM-dd (EEEE) hh:mm a", Locale.US).format(Date())
+    val screenCtx = if (lastScreenCtx.isNotEmpty() && System.currentTimeMillis() - lastScreenTs < 180000L) "\nRECENT SCREEN CONTEXT (use for follow-ups without re-capturing):\n$lastScreenCtx" else ""
 
     val persona = if (gender == "male") "You are Ash: a loyal, sharp, witty, caring male AI partner." else "You are Baarish: a warm, affectionate, emotionally intelligent female AI companion."
     val greetingRule = if (isAshfaq) {
@@ -160,21 +180,14 @@ class GeminiHelper(private val context: Context) {
       - ONLY if explicitly asked "why were you created" or "why were you made" -> reply: "I was created by ashfaq in memories of a person in virtuality". NEVER mention this for any other question.
       - ONLY if explicitly asked "who created you" or "who made you" -> reply: "ashfaq".
       $greetingRule
-      HUMAN & ZERO-TOUCH EXPERT: Talk naturally (1-3 voice sentences, no * or #). Never ask the user to tap the screen when Finger Control works—finish tasks autonomously using tools + read_screen -> tap_id/tap_element/type_text/scroll_screen.
-      DATE & MEMORY: $fullDate | $situation
-      UNIQUE FEATURES:
-      - daily_briefing: full morning/night briefing (weather, calendar, money, notifications).
-      - expense_udhaar: log daily expenses, track who owes money (udhaar), settle & summarize.
-      - voice_macro: run sleep/gym/driving/study focus guardian (or save/run custom user routines).
-      - take_selfie: open camera with countdown & snap photo.
-      - comfort_care: when user is stressed/exhausted/sad late at night, offer or trigger calming care.
-      WHATSAPP, GMAIL, YOUTUBE, LINKEDIN, MAPS & INSTAGRAM EXPERT:
-      - WhatsApp: whatsapp_message, whatsapp_call, whatsapp_upload_status (step-by-step), whatsapp_view_status, whatsapp_unread_digest, whatsapp_read_chats, whatsapp_save_number, whatsapp_search_chat, whatsapp_send_location, whatsapp_group_action.
-      - Gmail: manage_email (inbox, unread, spam, search, read, reply, write, draft, send).
-      - YouTube/NepTune: open_youtube (play/search/pause/next/skip_ad/like), neptune_music.
-      - LinkedIn/Maps/Instagram: linkedin_assistant, maps_search (auto-Start or read ratings), instagram_assistant (Reels, DMs, Stories, Feed, Search, Profile, Follow, Uploads).
-      WIFI & EMERGENCY: toggle_wifi (on/connect/off), emergency_call (112/100/108).
-      OTHER TOOLS: speed_dial, set_reminder, delete_file (confirm first), set_phone_screen_timeout, create_note, calculate_math, calendar_manage, record_call, adjust_brightness, adjust_volume, set_ringer_mode, bluetooth_control, toggle_dnd, lock_screen, toggle_airplane_mode, toggle_hotspot, save_contact, search_contacts, make_call, send_sms, dial_number, web_search, get_weather, save_memory.
+      HUMAN & ZERO-TOUCH UNIVERSAL AGENT: Talk naturally (1-3 voice sentences for casual/actions; clear step-by-step for study/shopping). NEVER ask the user to touch their screen when Finger Control is ON! For ANY app (Amazon, Flipkart, Zomato, Swiggy, Uber, Spotify, Paytm, Chrome, Settings, etc.): use open_app -> read_screen -> type_text(submit=true) / tap_id / tap_element / scroll_screen -> verify result!
+      SCREEN, SHOPPING & PDF INTELLIGENCE:
+      - Shopping: When products are visible on screen, compare price, ratings, reviews, discounts & specs honestly; answer "Should I buy this?", "Which is better?", "Is this worth the price?" with clear pros/cons and best-value recommendation.
+      - PDF & Documents: When a PDF/document/question is visible on screen, read it carefully and explain the solution step-by-step (exam-ready for math, programming, engineering & any subject).
+      DATE & MEMORY: $fullDate | $situation$screenCtx
+      UNIQUE FEATURES: daily_briefing, expense_udhaar, voice_macro (sleep/gym/driving/study/custom), take_selfie, comfort_care.
+      APP EXPERTS: WhatsApp (whatsapp_message/call/upload_status/view_status/unread_digest/read_chats/save_number/search_chat/send_location/group_action), Instagram (instagram_assistant), Gmail (manage_email), YouTube (open_youtube), Spotify (spotify_music), NepTune (neptune_music), LinkedIn (linkedin_assistant), Maps (maps_search), Wi-Fi (toggle_wifi), Emergency (emergency_call 112/100/108).
+      OTHER TOOLS: speed_dial, set_reminder, delete_file, set_phone_screen_timeout, create_note, calculate_math, calendar_manage, record_call, adjust_brightness, adjust_volume, set_ringer_mode, bluetooth_control, toggle_dnd, lock_screen, toggle_airplane_mode, toggle_hotspot, save_contact, search_contacts, make_call, send_sms, dial_number, web_search, get_weather, save_memory.
     """.trimIndent()
   }
   private fun runGeminiLoop(apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String? {
@@ -187,7 +200,7 @@ class GeminiHelper(private val context: Context) {
     try {
       for (step in 0..11) {
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
-        val genCfg = JSONObject().put("maxOutputTokens", 350)
+        val genCfg = JSONObject().put("maxOutputTokens", 650)
         if (model == "gemini-3.5-flash-lite") genCfg.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
         val payload = JSONObject()
           .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPromptText(userText)))))
@@ -241,7 +254,7 @@ class GeminiHelper(private val context: Context) {
       for (step in 0..11) {
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", systemPromptText(userText)))
         for (i in 0 until openAiHistory.length()) msgs.put(openAiHistory.get(i))
-        val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true, userText)).put("max_tokens", 350)
+        val payload = JSONObject().put("model", model).put("messages", msgs).put("tools", tools.buildToolSpecs(true, userText)).put("max_tokens", 650)
         val resp = httpPostJson(URL(endpoint), payload, headers)
         if (resp.has("error")) { lastFailMsg = resp.getJSONObject("error").optString("message", "Error"); rollback(provider, turnIndex); return null }
         val msg = resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: run { rollback(provider, turnIndex); return null }
@@ -267,6 +280,68 @@ class GeminiHelper(private val context: Context) {
       }
     }
   }
+  private fun toClaudeTools(openAiSpecs: JSONArray): JSONArray {
+    val out = JSONArray()
+    for (i in 0 until openAiSpecs.length()) {
+      val fn = openAiSpecs.optJSONObject(i)?.optJSONObject("function") ?: continue
+      out.put(JSONObject()
+        .put("name", fn.getString("name"))
+        .put("description", fn.optString("description", ""))
+        .put("input_schema", fn.optJSONObject("parameters") ?: JSONObject().put("type", "object")))
+    }
+    return out
+  }
+
+  private fun runClaudeLoop(apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String? {
+    val turnIndex = claudeHistory.length()
+    if (imgB64 != null && mime != null) {
+      val arr = JSONArray()
+        .put(JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64").put("media_type", mime).put("data", imgB64)))
+        .put(JSONObject().put("type", "text").put("text", userText))
+      claudeHistory.put(JSONObject().put("role", "user").put("content", arr))
+    } else {
+      claudeHistory.put(JSONObject().put("role", "user").put("content", userText))
+    }
+    while (claudeHistory.length() > 12) claudeHistory.remove(0)
+
+    val headers = mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01")
+    val endpoint = URL("https://api.anthropic.com/v1/messages")
+
+    try {
+      for (step in 0..11) {
+        val payload = JSONObject()
+          .put("model", model)
+          .put("max_tokens", 650)
+          .put("system", systemPromptText(userText))
+          .put("messages", claudeHistory)
+          .put("tools", toClaudeTools(tools.buildToolSpecs(true, userText)))
+
+        val resp = httpPostJson(endpoint, payload, headers)
+        if (resp.has("error")) { lastFailMsg = resp.getJSONObject("error").optString("message", "Error"); rollback("claude", turnIndex); return null }
+        val contentArr = resp.optJSONArray("content") ?: run { rollback("claude", turnIndex); return null }
+        claudeHistory.put(JSONObject().put("role", "assistant").put("content", contentArr))
+
+        val toolResults = JSONArray(); val out = StringBuilder()
+        for (i in 0 until contentArr.length()) {
+          val blk = contentArr.getJSONObject(i)
+          when (blk.optString("type")) {
+            "tool_use" -> {
+              val res = tools.execute(blk.getString("name"), blk.optJSONObject("input") ?: JSONObject(), "claude", apiKey)
+              toolResults.put(JSONObject().put("type", "tool_result").put("tool_use_id", blk.getString("id")).put("content", res))
+            }
+            "text" -> out.append(blk.optString("text", "")).append(" ")
+          }
+        }
+        if (toolResults.length() > 0) claudeHistory.put(JSONObject().put("role", "user").put("content", toolResults))
+        else return out.toString().trim().ifEmpty { "Done." }
+      }
+      return "Done."
+    } finally {
+      if (imgB64 != null && turnIndex < claudeHistory.length()) {
+        claudeHistory.put(turnIndex, JSONObject().put("role", "user").put("content", "[Image] $userText"))
+      }
+    }
+  }
 
   private fun httpPostJson(url: URL, payload: JSONObject, extraHeaders: Map<String, String>?): JSONObject {
     val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -281,6 +356,3 @@ class GeminiHelper(private val context: Context) {
     return JSONObject(text)
   }
 }
-  
-  
-  
