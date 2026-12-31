@@ -88,20 +88,15 @@ object AppAgentTools {
         if (!acc.tapByText("Start a post") && !acc.tapByText("Post")) acc.tapPercent(50f, 95f)
         try { Thread.sleep(1100) } catch (_: Exception) {}
         if (!acc.typeText(postText, null, false)) {
-          acc.tapPercent(50f, 32f)
-          try { Thread.sleep(300) } catch (_: Exception) {}
-          acc.typeText(postText, null, false)
+          acc.tapPercent(50f, 32f); try { Thread.sleep(300) } catch (_: Exception) {}; acc.typeText(postText, null, false)
         }
         try { Thread.sleep(500) } catch (_: Exception) {}
         if (action.equals("post", true)) {
           if (acc.tapByText("Post")) return "Published your LinkedIn post!"
-          acc.tapPercent(88f, 7f)
-          return "Published your LinkedIn post."
+          acc.tapPercent(88f, 7f); return "Published your LinkedIn post."
         } else {
-          acc.pressNav("back")
-          try { Thread.sleep(500) } catch (_: Exception) {}
-          acc.tapByText("Save")
-          return "Saved your LinkedIn post as draft."
+          acc.pressNav("back"); try { Thread.sleep(500) } catch (_: Exception) {}
+          acc.tapByText("Save"); return "Saved your LinkedIn post as draft."
         }
       }
       else -> "LINKEDIN HOME:\n${acc.readScreenSummary()}"
@@ -112,22 +107,18 @@ object AppAgentTools {
     val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     if (query.isBlank() && act in listOf("pause", "play", "resume", "next", "previous", "prev", "stop")) {
       val code = when (act) {
-        "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
-        "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-        "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
-        "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
+        "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE; "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
         else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
       }
-      am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-      am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+      am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
       return "NepTune: $act executed."
     }
 
     val pm = context.packageManager
     val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
     val nep = apps.firstOrNull {
-      it.loadLabel(pm).toString().lowercase().contains("neptune") ||
-        it.activityInfo.packageName.lowercase().contains("neptune")
+      it.loadLabel(pm).toString().lowercase().contains("neptune") || it.activityInfo.packageName.lowercase().contains("neptune")
     } ?: return "NepTune music app not found on this phone."
     val pkg = nep.activityInfo.packageName
     val launch = pm.getLaunchIntentForPackage(pkg) ?: return "Cannot open NepTune."
@@ -135,14 +126,9 @@ object AppAgentTools {
     val acc = BaarishAccessibilityService.instance
     if (acc == null && query.isNotBlank()) {
       val si = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
-        putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-        putExtra(SearchManager.QUERY, query)
-        setPackage(pkg)
+        putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*"); putExtra(SearchManager.QUERY, query); setPackage(pkg)
       }
-      if (pm.resolveActivity(si, 0) != null) {
-        ContactTools.safeStart(context, si)
-        return "Playing '$query' in NepTune."
-      }
+      if (pm.resolveActivity(si, 0) != null) { ContactTools.safeStart(context, si); return "Playing '$query' in NepTune." }
     }
 
     ContactTools.safeStart(context, launch)
@@ -173,4 +159,47 @@ object AppAgentTools {
       else -> "Opened NepTune.\n${acc.readScreenSummary()}"
     }
   }
+
+  fun spotifyPro(context: Context, action: String, query: String): String {
+    val act = action.lowercase().trim()
+    val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    if (query.isBlank() && act in listOf("pause", "play", "resume", "next", "previous", "prev", "stop")) {
+      val code = when (act) {
+        "next" -> KeyEvent.KEYCODE_MEDIA_NEXT; "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE; "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
+        else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+      }
+      am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+      return "Spotify: $act executed."
+    }
+
+    val pm = context.packageManager
+    val pkg = if (pm.getLaunchIntentForPackage("com.spotify.music") != null) "com.spotify.music" else null
+    if (pkg == null) return "Spotify app is not installed."
+
+    if (query.isNotBlank()) {
+      val playIntent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+        putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*"); putExtra(SearchManager.QUERY, query); setPackage(pkg)
+      }
+      if (pm.resolveActivity(playIntent, 0) != null) {
+        ContactTools.safeStart(context, playIntent)
+      } else {
+        ContactTools.safeStart(context, Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:${Uri.encode(query)}")).apply { setPackage(pkg) })
+      }
+      val acc = BaarishAccessibilityService.instance ?: return "Playing '$query' on Spotify."
+      try { Thread.sleep(1700) } catch (_: Exception) {}
+      if (acc.tapByText("Play")) return "Playing '$query' on Spotify."
+      val scr = acc.readScreenSummary()
+      val trackLine = scr.lines().firstOrNull { line ->
+        val yp = line.substringAfterLast(",").substringBefore("%)").toIntOrNull() ?: 0
+        line.startsWith("[") && yp in 22..80 && !line.contains("Search", true) && !line.contains("Home", true) && !line.contains("Library", true)
+      }
+      val id = trackLine?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
+      if (id != null && acc.tapById(id)) return "Playing '$query' on Spotify."
+      return "Opened Spotify for '$query'."
+    }
+    return ContactTools.launchApp(context, "spotify")
+  }
 }
+  
+  
