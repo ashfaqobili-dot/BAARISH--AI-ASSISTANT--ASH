@@ -81,7 +81,8 @@ class PhoneTools(private val context: Context) {
       add(t("toggle_flashlight", "Torch on/off.", listOf("turn_on" to "true/false"), listOf("turn_on"), mapOf("turn_on" to "boolean")))
       add(t("media_control", "Music play/pause/next/prev.", listOf("action" to "Action"), listOf("action")))
       add(t("neptune_music", "Open/play/control music in NepTune.", listOf("action" to "open, play, pause, next, previous, stop, shuffle, repeat, like, playlists", "query" to "Song/artist/playlist"), listOf("action")))
-      add(t("open_app", "Open installed app.", listOf("app_name" to "App name"), listOf("app_name")))
+      add(t("spotify_music", "Open/play/search/control Spotify.", listOf("action" to "play, pause, next, previous, stop, open", "query" to "Song/artist/playlist"), listOf("action")))
+      add(t("open_app", "Open any installed app and see its screen.", listOf("app_name" to "App name"), listOf("app_name")))
       add(t("open_youtube", "Play/search/control YouTube.", listOf("query" to "Query", "action" to "play, search, pause, resume, next, skip_ad, like"), emptyList()))
       add(t("instagram_assistant", "Control Instagram Reels, DMs, Stories, Feed, Search, Profile, Follow & Uploads.", listOf("action" to "reels_open, reels_next, reels_prev, reels_like, reels_save, reels_comment, reels_share, dm_inbox, dm_read, dm_send, feed, like_post, story, story_like, story_next, notifications, search, profile, follow, upload", "target" to "Username or Post/Story/Reel", "text" to "DM/comment/caption", "count" to "Reels count", "confirm" to "Post now"), listOf("action"), mapOf("count" to "integer", "confirm" to "boolean")))
       add(t("daily_briefing", "Get full morning/night briefing (weather, calendar, money, notifications).", listOf("city" to "City or empty"), emptyList()))
@@ -94,7 +95,7 @@ class PhoneTools(private val context: Context) {
       add(t("tap_element", "Tap item by text (auto-scrolls).", listOf("text" to "Text"), listOf("text")))
       add(t("tap_coordinates", "Tap/hold/double tap at %.", listOf("x_percent" to "X", "y_percent" to "Y", "long_press" to "Hold", "double_tap" to "Double"), listOf("x_percent", "y_percent"), mapOf("x_percent" to "number", "y_percent" to "number", "long_press" to "boolean", "double_tap" to "boolean")))
       add(t("swipe_screen", "Swipe up/down/left/right.", listOf("direction" to "Dir"), listOf("direction")))
-      add(t("type_text", "Type into input box.", listOf("text" to "Text", "field_hint" to "Hint", "submit" to "Enter"), listOf("text"), mapOf("submit" to "boolean")))
+      add(t("type_text", "Type into input box (auto-opens search if needed).", listOf("text" to "Text", "field_hint" to "Hint", "submit" to "Enter"), listOf("text"), mapOf("submit" to "boolean")))
       add(t("scroll_screen", "Scroll up or down.", listOf("direction" to "Dir"), listOf("direction")))
       add(t("press_navigation", "back/home/recents/notifications/quick_settings/screenshot.", listOf("action" to "Action"), listOf("action")))
     }
@@ -137,8 +138,8 @@ class PhoneTools(private val context: Context) {
     if (hasAny("alarm", "timer", "remind", "reminder", "calendar", "event", "meeting", "schedule", "time", "date", "tomorrow", "wake")) {
       picked += listOf("set_alarm", "set_timer", "set_reminder", "calendar_manage", "get_device_status")
     }
-    if (hasAny("music", "song", "neptune", "nep tune", "play", "pause", "next", "prev", "previous", "track", "youtube", "yt", "video", "skip", "ad", "shuffle", "repeat", "subscribe", "comment", "like")) {
-      picked += listOf("neptune_music", "media_control", "open_youtube", "open_app"); picked += screenTools
+    if (hasAny("music", "song", "neptune", "nep tune", "spotify", "spot if i", "play", "pause", "next", "prev", "previous", "track", "youtube", "yt", "video", "skip", "ad", "shuffle", "repeat", "subscribe", "comment", "like")) {
+      picked += listOf("neptune_music", "spotify_music", "media_control", "open_youtube", "open_app"); picked += screenTools
     }
     if (hasAny("map", "maps", "navigate", "navigation", "directions", "route", "near me", "nearby", "distance", "restaurant", "hotel", "petrol", "hospital")) {
       picked += listOf("maps_search"); picked += screenTools
@@ -147,16 +148,13 @@ class PhoneTools(private val context: Context) {
       picked += listOf("manage_email", "create_note", "linkedin_assistant", "calculate_math", "delete_file", "search_contacts", "read_notifications"); picked += screenTools
     }
     if (hasAny("weather", "temperature", "rain", "forecast", "search", "google", "who is", "what is", "news", "price", "score", "remember", "my name", "fact")) {
-      picked += listOf("get_weather", "web_search", "save_memory")
+      picked += listOf("get_weather", "web_search", "save_memory", "open_app"); picked += screenTools
     }
-    if (hasAny("open", "launch", "start", "app")) {
-      picked += listOf("open_app", "open_youtube", "neptune_music", "instagram_assistant"); picked += screenTools
-    }
-    if (hasAny("screen", "tap", "click", "press", "swipe", "scroll", "type", "enter", "back", "home", "recent", "screenshot", "quick settings", "read")) {
-      picked += screenTools
+    if (hasAny("open", "launch", "start", "app", "amazon", "flipkart", "zomato", "swiggy", "uber", "ola", "rapido", "chrome", "paytm", "gpay", "phonepe", "telegram", "snapchat", "settings", "gallery", "photos", "buy", "order", "book", "compare", "worth", "should i", "which is better", "pdf", "document", "question", "solve", "screen", "tap", "click", "press", "swipe", "scroll", "type", "enter", "back", "home", "recent", "screenshot", "quick settings", "read", "allow", "close")) {
+      picked += listOf("open_app", "open_youtube", "neptune_music", "spotify_music", "instagram_assistant"); picked += screenTools
     }
     if (picked.isEmpty()) {
-      return if (q.split(Regex("\\s+")).size <= 3) null else setOf("web_search", "save_memory", "get_device_status", "open_app")
+      return if (q.split(Regex("\\s+")).size <= 3) null else setOf("web_search", "save_memory", "get_device_status", "open_app", "read_screen", "tap_id", "tap_element", "type_text", "scroll_screen", "press_navigation")
     }
     return picked
   }
@@ -237,7 +235,11 @@ class PhoneTools(private val context: Context) {
       }
       "media_control" -> dispatchMediaKey(args.optString("action", "play"))
       "neptune_music" -> AppAgentTools.neptunePro(context, args.optString("action", "open"), args.optString("query", ""))
-      "open_app" -> ContactTools.launchApp(context, args.optString("app_name"))
+      "spotify_music" -> AppAgentTools.spotifyPro(context, args.optString("action", "play"), args.optString("query", ""))
+      "open_app" -> {
+        val res = ContactTools.launchApp(context, args.optString("app_name"))
+        if (acc != null && res.startsWith("Opened ")) "$res\n${acc.readScreenSummary()}" else res
+      }
       "open_youtube" -> AppAgentTools.youtubePro(context, args.optString("action", "play"), args.optString("query", ""))
       "instagram_assistant" -> InstagramTools.handle(context, args.optString("action", "feed"), args.optString("target"), args.optString("text"), args.optInt("count", 1), args.optBoolean("confirm", false))
       "daily_briefing" -> UniqueTools.dailyBriefing(context, args.optString("city"), true)
@@ -292,7 +294,7 @@ class PhoneTools(private val context: Context) {
 
   fun tryDirectFallback(rawText: String): String? {
     val cleanRaw = rawText.trim()
-    val q = cleanRaw.lowercase().replace(Regex("\\s+"), " ").replace(" my ", " ").replace(" the ", " ").replace("linkdin", "linkedin").replace("nep tune", "neptune").trim()
+    val q = cleanRaw.lowercase().replace(Regex("\\s+"), " ").replace(" my ", " ").replace(" the ", " ").replace("linkdin", "linkedin").replace("nep tune", "neptune").replace("spot if i", "spotify").trim()
     if (q.isEmpty()) return null
     val rawDigits = cleanRaw.replace(Regex("[^0-9]"), "")
     val turnOff = q.contains("off") || q.contains("disable") || q.contains("stop") || q.contains("close")
@@ -358,6 +360,11 @@ class PhoneTools(private val context: Context) {
       if (pm != null) return AppAgentTools.neptunePro(context, "play", pm.groupValues[1])
       return AppAgentTools.neptunePro(context, if (q.contains("play")) "play" else "open", "")
     }
+    if (q.contains("spotify")) {
+      val pm = Regex("play (.+?) (?:on|in) spotify").find(q)
+      if (pm != null) return AppAgentTools.spotifyPro(context, "play", pm.groupValues[1])
+      return AppAgentTools.spotifyPro(context, if (q.contains("play")) "play" else "open", "")
+    }
     if (q in listOf("play music", "play song", "resume music")) return dispatchMediaKey("play")
     if (q in listOf("pause music", "pause song", "stop music", "stop song")) return dispatchMediaKey(if (q.contains("stop")) "stop" else "pause")
     if (q in listOf("next song", "next track", "skip song", "skip track")) return dispatchMediaKey("next")
@@ -412,6 +419,3 @@ class PhoneTools(private val context: Context) {
     return null
   }
 }
-  
-      
-  
