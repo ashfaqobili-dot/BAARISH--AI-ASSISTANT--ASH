@@ -6,18 +6,12 @@
   <title>Connect Baarish AI</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    body { min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; padding: 16px 14px; display: flex; flex-direction: column; justify-content: center; }
-    .card { width: 100%; max-width: 460px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 18px; padding: 18px 15px; display: flex; flex-direction: column; gap: 11px; }
-    h1 { font-size: 19px; font-weight: 600; text-align: center; color: #f1f5f9; }
-    .sub { font-size: 12px; color: #94a3b8; text-align: center; margin-top: -4px; }
-    .speed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .speed-box { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 9px 10px; font-size: 11px; line-height: 1.35; cursor: pointer; }
-    .speed-box.active { border-color: #64748b; background: #162235; }
-    .speed-box strong { display: block; font-size: 12px; margin-bottom: 2px; color: #f1f5f9; }
-    .fast-tag { color: #86efac; font-weight: 600; }
-    .slow-tag { color: #fcd34d; font-weight: 600; }
-    .prov-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
-    .prov-btn { padding: 8px 2px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #94a3b8; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+    body { min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px 16px; display: flex; flex-direction: column; justify-content: center; }
+    .card { width: 100%; max-width: 460px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 18px; padding: 20px 16px; display: flex; flex-direction: column; gap: 12px; }
+    h1 { font-size: 20px; font-weight: 600; text-align: center; color: #f1f5f9; }
+    .sub { font-size: 12.5px; color: #94a3b8; text-align: center; margin-top: -4px; }
+    .prov-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .prov-btn { padding: 9px 4px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #94a3b8; font-size: 11.5px; font-weight: 600; cursor: pointer; }
     .prov-btn.active { background: #334155; color: #f8fafc; border-color: #64748b; }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; }
     .chip { padding: 5px 10px; border-radius: 99px; background: #0f172a; border: 1px solid #334155; color: #cbd5e1; font-size: 11px; cursor: pointer; }
@@ -25,72 +19,42 @@
     input { width: 100%; padding: 11px 40px 11px 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f1f5f9; font-size: 13px; outline: none; }
     input:focus { border-color: #64748b; }
     .eye-btn { position: absolute; right: 10px; background: none; border: none; font-size: 16px; color: #94a3b8; cursor: pointer; }
-    .btn { width: 100%; padding: 11px; border-radius: 12px; border: none; color: #f8fafc; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .btn { width: 100%; padding: 12px; border-radius: 12px; border: none; color: #f8fafc; font-size: 13.5px; font-weight: 600; cursor: pointer; }
     .btn-save { background: #2e5a88; }
-    .btn-oauth { background: #334155; border: 1px solid #475569; }
+    .btn-oauth { background: #334155; border: 1px solid #475569; font-size: 13px; }
     .btn-sec { background: #0f172a; border: 1px solid #334155; font-size: 12px; color: #cbd5e1; }
-    .hidden { display: none; }
   </style>
   </head>
 <body>
   <div class="card">
     <h1>Connect Baarish AI</h1>
-    <p id="provInfo" class="sub">Choose Fast API Key or Account Sign-In</p>
-
-    <div class="speed-grid">
-      <div id="modeApi" class="speed-box active" onclick="pickMode('api')">
-        <strong>⚡ API Key Option</strong>
-        <span class="fast-tag">Fast Response</span><br/>Instant answers &amp; full automation.
-      </div>
-      <div id="modeSign" class="speed-box" onclick="pickMode('signin')">
-        <strong>🌐 Sign-In Option</strong>
-        <span class="slow-tag">Slower Response</span><br/>Account sign-in will be slower than API.
-      </div>
+    <p id="provInfo" class="sub">Connect Google AI, ChatGPT, OpenRouter, or Groq</p>
+    <div class="prov-row">
+      <button class="prov-btn" data-p="gemini" onclick="pickProv('gemini')">Google AI</button>
+      <button class="prov-btn" data-p="openai" onclick="pickProv('openai')">ChatGPT</button>
+      <button class="prov-btn" data-p="openrouter" onclick="pickProv('openrouter')">OpenRouter</button>
+      <button class="prov-btn" data-p="groq" onclick="pickProv('groq')">Groq</button>
     </div>
-
-    <div id="apiSection" style="display:flex;flex-direction:column;gap:10px;">
-      <div class="prov-row">
-        <button class="prov-btn" data-p="gemini" onclick="pickProv('gemini')">Gemini</button>
-        <button class="prov-btn" data-p="openai" onclick="pickProv('openai')">ChatGPT</button>
-        <button class="prov-btn" data-p="claude" onclick="pickProv('claude')">Claude</button>
-        <button class="prov-btn" data-p="openrouter" onclick="pickProv('openrouter')">Router</button>
-        <button class="prov-btn" data-p="groq" onclick="pickProv('groq')">Groq</button>
-      </div>
-      <div id="chips" class="chips"></div>
-      <div class="in-wrap"><input id="etModel" type="text" placeholder="Model ID" /></div>
-      <div class="in-wrap"><input id="etKey" type="password" placeholder="Paste API Key here" /><button class="eye-btn" onclick="toggleEye()">👁️</button></div>
-      <button class="btn btn-save" onclick="saveNow()">⚡ Save Fast API &amp; Launch Baarish</button>
-      <button class="btn btn-sec" onclick="bridge?.openKeyPortal(curProv)">🔑 Get API Key for <span id="portalName">Gemini</span></button>
-    </div>
-
-    <div id="signSection" class="hidden" style="display:none;flex-direction:column;gap:9px;">
-      <p class="sub" style="margin-top:0;color:#fcd34d;">Note: Sign-In mode is slower than using an API Key.</p>
-      <button id="btnOAuth" class="btn btn-save" onclick="oauthNow()">🌐 1-Tap Sign In (Google / GitHub via OpenRouter)</button>
-      <button class="btn btn-oauth" onclick="bridge?.openWebSignIn('chatgpt')">💬 Sign In to ChatGPT (Web • Slower)</button>
-      <button class="btn btn-oauth" onclick="bridge?.openWebSignIn('claude')">🤖 Sign In to Claude (Web • Slower)</button>
-    </div>
+    <div id="chips" class="chips"></div>
+    <div class="in-wrap"><input id="etModel" type="text" placeholder="Model ID" /></div>
+    <div class="in-wrap"><input id="etKey" type="password" placeholder="Paste API Key here" /><button class="eye-btn" onclick="toggleEye()">👁️</button></div>
+    <button class="btn btn-save" onclick="saveNow()">Save & Launch Baarish</button>
+    <button id="btnOAuth" class="btn btn-oauth" onclick="oauthNow()">1-Tap Sign In (OpenRouter • Google/GitHub)</button>
+    <button class="btn btn-sec" onclick="bridge?.openKeyPortal(curProv)">Get Free API Key in Chrome</button>
   </div>
   <script>
     const bridge = window.ConnectBridge || null;
     let curProv = "gemini", keyShown = false;
     const cfg = {
-      gemini: { name: "Gemini", info: "Google AI (Gemini): Fast & Free API Key", def: "gemini-3.5-flash-lite", list: ["gemini-3.5-flash-lite", "gemini-helium", "gemini-3.8-flash"] },
-      openai: { name: "ChatGPT", info: "ChatGPT (OpenAI): Official Fast GPT API", def: "gpt-4o-mini", list: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-5-mini"] },
-      claude: { name: "Claude", info: "Claude (Anthropic): Fast Claude API", def: "claude-sonnet-4-20250514", list: ["claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest"] },
-      openrouter: { name: "OpenRouter", info: "OpenRouter: GPT + Claude + Free models", def: "openrouter/free", list: ["openrouter/free", "openai/gpt-4o-mini", "anthropic/claude-sonnet-4"] },
-      groq: { name: "Groq", info: "Groq: Ultra-fast Free Llama API", def: "llama-3.3-70b-versatile", list: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] }
+      gemini: { info: "Google AI (Gemini): Free Google AI Studio key", def: "gemini-3.5-flash-lite", list: ["gemini-3.5-flash-lite", "gemini-helium", "gemini-3.8-flash"] },
+      openai: { info: "ChatGPT (OpenAI): Official GPT models", def: "gpt-4o-mini", list: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-5-mini"] },
+      openrouter: { info: "OpenRouter: Free models + ChatGPT + Claude", def: "openrouter/free", list: ["openrouter/free", "openai/gpt-4o-mini", "anthropic/claude-sonnet-4"] },
+      groq: { info: "Groq: Ultra-fast Free Llama models", def: "llama-3.3-70b-versatile", list: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] }
     };
-    function pickMode(m) {
-      document.getElementById("modeApi").classList.toggle("active", m === "api");
-      document.getElementById("modeSign").classList.toggle("active", m === "signin");
-      document.getElementById("apiSection").style.display = m === "api" ? "flex" : "none";
-      document.getElementById("signSection").style.display = m === "signin" ? "flex" : "none";
-    }
     function pickProv(p) {
-      curProv = p in cfg ? p : "gemini";
-      document.querySelectorAll(".prov-btn").forEach(b => b.classList.toggle("active", b.dataset.p === curProv));
-      const c = cfg[curProv]; document.getElementById("provInfo").textContent = c.info;
-      document.getElementById("portalName").textContent = c.name;
+      curProv = p;
+      document.querySelectorAll(".prov-btn").forEach(b => b.classList.toggle("active", b.dataset.p === p));
+      const c = cfg[p]; document.getElementById("provInfo").textContent = c.info;
       const ch = document.getElementById("chips"); ch.innerHTML = "";
       c.list.forEach(m => {
         const b = document.createElement("button"); b.className = "chip"; b.textContent = m.split("/").pop();
@@ -98,16 +62,15 @@
         ch.appendChild(b);
       });
       if (bridge) {
-        try { const d = JSON.parse(bridge.getProviderState(curProv)); document.getElementById("etModel").value = d.model || c.def; document.getElementById("etKey").value = d.key || ""; }
+        try { const d = JSON.parse(bridge.getProviderState(p)); document.getElementById("etModel").value = d.model || c.def; document.getElementById("etKey").value = d.key || ""; }
         catch (_) { document.getElementById("etModel").value = c.def; }
       } else document.getElementById("etModel").value = c.def;
     }
     function toggleEye() { keyShown = !keyShown; document.getElementById("etKey").type = keyShown ? "text" : "password"; }
     function saveNow() { bridge?.saveManual(curProv, document.getElementById("etModel").value.trim(), document.getElementById("etKey").value.trim()); }
     function oauthNow() { document.getElementById("btnOAuth").textContent = "Waiting for Chrome sign-in..."; bridge?.startOAuth(); }
-    window.onOAuthDone = () => { document.getElementById("btnOAuth").textContent = "🌐 1-Tap Sign In (Google / GitHub via OpenRouter)"; };
+    window.onOAuthDone = (msg, ok) => { document.getElementById("btnOAuth").textContent = "1-Tap Sign In (OpenRouter • Google/GitHub)"; };
     window.addEventListener("DOMContentLoaded", () => { if (bridge) curProv = bridge.getActiveProvider() || "gemini"; pickProv(curProv); });
   </script>
 </body>
 </html>
-  
