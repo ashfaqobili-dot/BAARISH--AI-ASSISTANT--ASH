@@ -93,8 +93,22 @@ object ContactTools {
         editDist(it.loadLabel(pm).toString().lowercase().replace(Regex("[^a-z0-9]"), ""), qCompact) <= 2
       }
       ?: return "App '$query' not found."
-    val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return "Cannot open ${match.loadLabel(pm)}."
-    safeStart(context, launch); try { Thread.sleep(1000) } catch (_: Exception) {}
+    val targetPkg = match.activityInfo.packageName
+    val launch = pm.getLaunchIntentForPackage(targetPkg) ?: return "Cannot open ${match.loadLabel(pm)}."
+    safeStart(context, launch)
+    try { Thread.sleep(1000) } catch (_: Exception) {}
+    val acc = BaarishAccessibilityService.instance
+    if (acc != null && acc.rootInActiveWindow?.packageName?.toString() != targetPkg && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      try {
+        val opts = ActivityOptions.makeBasic().apply {
+          @Suppress("DEPRECATION")
+          setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+        }.toBundle()
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        PendingIntent.getActivity(context, 77, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE, opts).send()
+        try { Thread.sleep(800) } catch (_: Exception) {}
+      } catch (_: Exception) {}
+    }
     return "Opened ${match.loadLabel(pm)}."
   }
   private fun loadAllContacts(context: Context): List<Pair<String, String>> {
@@ -227,4 +241,5 @@ object ContactTools {
     }
   }
 }
+
   
