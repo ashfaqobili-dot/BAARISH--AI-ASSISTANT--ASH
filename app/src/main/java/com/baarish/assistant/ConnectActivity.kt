@@ -35,13 +35,9 @@ class ConnectActivity : AppCompatActivity() {
     super.onCreate(savedInstanceState)
     @Suppress("DEPRECATION") window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     webView = WebView(this).apply {
-      setBackgroundColor(Color.parseColor("#0B1120"))
-      isFocusable = true
-      isFocusableInTouchMode = true
-      requestFocus()
-      settings.javaScriptEnabled = true
-      settings.domStorageEnabled = true
-      settings.allowFileAccess = true
+      setBackgroundColor(Color.parseColor("#0f172a"))
+      isFocusable = true; isFocusableInTouchMode = true; requestFocus()
+      settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.allowFileAccess = true
       addJavascriptInterface(ConnectBridge(), "ConnectBridge")
       loadUrl("file:///android_asset/connect.html")
     }
@@ -67,7 +63,7 @@ class ConnectActivity : AppCompatActivity() {
           val line = BufferedReader(InputStreamReader(sock.getInputStream())).readLine() ?: ""
           if (line.contains("code=")) {
             code = line.substringAfter("?").substringBefore(" ").split("&").firstOrNull { it.startsWith("code=") }?.substringAfter("code=")
-            val html = "<html><body style='background:#0B1120;color:#e2e8f0;font-family:sans-serif;text-align:center;padding:40px;'><h2>Connected to Baarish!</h2><p>Return to the Baarish app.</p></body></html>"
+            val html = "<html><body style='background:#0f172a;color:#e2e8f0;font-family:sans-serif;text-align:center;padding:40px;'><h2>Connected to Baarish!</h2><p>Return to the Baarish app.</p></body></html>"
             sock.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n$html".toByteArray())
           } else sock.getOutputStream().write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n".toByteArray())
           sock.close()
@@ -89,7 +85,7 @@ class ConnectActivity : AppCompatActivity() {
             finish()
           } else {
             webView.evaluateJavascript("window.onOAuthDone('Failed', false)", null)
-            Toast.makeText(this, "Sign-in failed. Try manual key.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Sign-in failed. Try API key.", Toast.LENGTH_SHORT).show()
           }
         }
       } catch (_: Exception) {
@@ -114,11 +110,20 @@ class ConnectActivity : AppCompatActivity() {
     @JavascriptInterface fun openKeyPortal(id: String) {
       val url = when (id) {
         "openai" -> "https://platform.openai.com/api-keys"
+        "claude" -> "https://console.anthropic.com/settings/keys"
         "openrouter" -> "https://openrouter.ai/settings/keys"
         "groq" -> "https://console.groq.com/keys"
         else -> "https://aistudio.google.com/apikey"
       }
       mainHandler.post { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    @JavascriptInterface fun openWebSignIn(site: String) {
+      val url = if (site == "claude") "https://claude.ai" else "https://chatgpt.com"
+      mainHandler.post {
+        Toast.makeText(this@ConnectActivity, "Opening $site web sign-in (slower than API mode).", Toast.LENGTH_LONG).show()
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+      }
     }
 
     @JavascriptInterface fun saveManual(provider: String, model: String, key: String) {
@@ -137,3 +142,4 @@ class ConnectActivity : AppCompatActivity() {
     @JavascriptInterface fun startOAuth() = mainHandler.post { startOpenRouterOAuth() }
   }
 }
+  
