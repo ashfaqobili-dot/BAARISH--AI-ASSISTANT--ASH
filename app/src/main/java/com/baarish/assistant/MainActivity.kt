@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
     return prefs.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (prefs.getString("gemini_key", "") ?: "")
   }
 
-  private fun hasAnyKey(): Boolean = getActiveKey().isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter", "key_claude").any { !prefs.getString(it, null).isNullOrEmpty() }
+  private fun hasAnyKey(): Boolean = getActiveKey().isNotEmpty() || listOf("key_groq", "key_nvidia", "key_gemini", "key_openrouter", "key_claude").any { !prefs.getString(it, null).isNullOrEmpty() }
 
   private fun callJs(script: String) { mainHandler.post { if (pageLoaded) webView.evaluateJavascript(script, null) } }
   private fun playChime() { try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {} }
@@ -453,6 +453,9 @@ class MainActivity : AppCompatActivity() {
     }
     @JavascriptInterface fun runGuidedSetup() = mainHandler.post { SetupGuide.resetAndLaunch(this@MainActivity) }
     @JavascriptInterface fun checkUpdates() = mainHandler.post { AppUpdater.check(this@MainActivity, manual = true) }
+    @JavascriptInterface fun openVoiceIdSetup() = mainHandler.post {
+      VoiceAuth.showEnrollDialog(this@MainActivity) { callJs("window.onNativeStateSync && window.onNativeStateSync()") }
+    }
     @JavascriptInterface fun getNativeState(): String {
       val prov = prefs.getString("active_provider", "gemini") ?: "gemini"
       val mod = prefs.getString("active_model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
@@ -477,6 +480,7 @@ class MainActivity : AppCompatActivity() {
         .put("accOn", accOn)
         .put("ovlOn", ovlOn)
         .put("batOn", batOn)
+        .put("voiceIdOn", VoiceAuth.isEnabled(this@MainActivity))
         .put("memCount", memCnt)
         .toString()
     }
@@ -489,8 +493,4 @@ class MainActivity : AppCompatActivity() {
     @JavascriptInterface fun openSettings() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
   }
 }
-    
-  
-  
-  
   
