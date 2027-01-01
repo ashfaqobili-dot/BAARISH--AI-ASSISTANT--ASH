@@ -10,8 +10,8 @@
     .card { width: 100%; max-width: 460px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 18px; padding: 20px 16px; display: flex; flex-direction: column; gap: 12px; }
     h1 { font-size: 20px; font-weight: 600; text-align: center; color: #f1f5f9; }
     .sub { font-size: 12px; color: #94a3b8; text-align: center; margin-top: -4px; }
-    .prov-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
-    .prov-btn { padding: 8px 2px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #94a3b8; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+    .prov-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .prov-btn { padding: 8px 4px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #94a3b8; font-size: 11px; font-weight: 600; cursor: pointer; }
     .prov-btn.active { background: #334155; color: #f8fafc; border-color: #64748b; }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; }
     .chip { padding: 5px 10px; border-radius: 99px; background: #0f172a; border: 1px solid #334155; color: #cbd5e1; font-size: 11px; cursor: pointer; }
@@ -33,10 +33,11 @@
     <p id="provInfo" class="sub">Enter your Fast API Key</p>
     <div class="prov-row">
       <button class="prov-btn" data-p="gemini" onclick="pickProv('gemini')">Gemini</button>
+      <button class="prov-btn" data-p="nvidia" onclick="pickProv('nvidia')">NVIDIA Free</button>
+      <button class="prov-btn" data-p="groq" onclick="pickProv('groq')">Groq Free</button>
       <button class="prov-btn" data-p="openai" onclick="pickProv('openai')">ChatGPT</button>
       <button class="prov-btn" data-p="claude" onclick="pickProv('claude')">Claude</button>
-      <button class="prov-btn" data-p="openrouter" onclick="pickProv('openrouter')">Router</button>
-      <button class="prov-btn" data-p="groq" onclick="pickProv('groq')">Groq</button>
+      <button class="prov-btn" data-p="openrouter" onclick="pickProv('openrouter')">OpenRouter</button>
     </div>
     <div id="chips" class="chips"></div>
     <div class="in-wrap"><input id="etModel" type="text" placeholder="Model ID" /></div>
@@ -53,10 +54,11 @@
     let curProv = "gemini", keyShown = false;
     const cfg = {
       gemini: { name: "Gemini", info: "Google AI (Gemini): Free & fast API key", def: "gemini-3.5-flash-lite", list: ["gemini-3.5-flash-lite", "gemini-helium", "gemini-3.8-flash"] },
+      nvidia: { name: "NVIDIA NIM", info: "NVIDIA Build: Free nvapi- key (Llama 3.3 / Nemotron)", def: "meta/llama-3.3-70b-instruct", list: ["meta/llama-3.3-70b-instruct", "nvidia/llama-3.1-nemotron-70b-instruct", "qwen/qwen2.5-72b-instruct"] },
+      groq: { name: "Groq", info: "Groq: Ultra-fast Free Llama API key", def: "llama-3.3-70b-versatile", list: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] },
       openai: { name: "ChatGPT", info: "ChatGPT (OpenAI): Official GPT API key", def: "gpt-4o-mini", list: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-5-mini"] },
       claude: { name: "Claude", info: "Claude (Anthropic): Claude API key", def: "claude-sonnet-4-20250514", list: ["claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest"] },
-      openrouter: { name: "OpenRouter", info: "OpenRouter: GPT + Claude + Free models", def: "openrouter/free", list: ["openrouter/free", "openai/gpt-4o-mini", "anthropic/claude-sonnet-4"] },
-      groq: { name: "Groq", info: "Groq: Ultra-fast Free Llama API key", def: "llama-3.3-70b-versatile", list: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] }
+      openrouter: { name: "OpenRouter", info: "OpenRouter: GPT + Claude + Free models", def: "openrouter/free", list: ["openrouter/free", "openai/gpt-4o-mini", "anthropic/claude-sonnet-4"] }
     };
     function pickProv(p) {
       curProv = p in cfg ? p : "gemini";
@@ -90,3 +92,4 @@
   </script>
 </body>
 </html>
+  
