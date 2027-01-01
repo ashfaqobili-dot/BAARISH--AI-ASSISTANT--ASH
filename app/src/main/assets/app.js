@@ -448,7 +448,7 @@ function upgradeProfileView() {
     const wipeCard = prof.querySelector(".danger-btn")?.closest(".card");
     const card = document.createElement("div");
     card.id = "profDiagCard"; card.className = "card glass";
-    card.innerHTML = `<div class="row-between"><span class="set-title">System Diagnostics</span><span id="profMemCount" class="pro-badge">0 Memories</span></div><div id="diagPills" class="diag-grid"></div><div style="display:flex;gap:8px;"><button class="action-btn primary" style="flex:1;" onclick="bridge?.runGuidedSetup?.()">⚡ Guided Setup</button><button class="action-btn" style="flex:1;" onclick="bridge?.checkUpdates?.()">🔄 Check Updates</button></div>`;
+    card.innerHTML = `<div class="row-between"><span class="set-title">System Diagnostics</span><span id="profMemCount" class="pro-badge">0 Memories</span></div><div id="diagPills" class="diag-grid"></div><div style="display:flex;gap:6px;"><button class="action-btn primary" style="flex:1;" onclick="bridge?.runGuidedSetup?.()">⚡ Setup</button><button class="action-btn" style="flex:1;" onclick="bridge?.openVoiceIdSetup?.()">🔐 Voice ID</button><button class="action-btn" style="flex:1;" onclick="bridge?.checkUpdates?.()">🔄 Update</button></div>`;
     if (wipeCard) prof.insertBefore(card, wipeCard); else prof.appendChild(card);
   }
 }
@@ -490,7 +490,7 @@ function syncNativeState() {
     const dp = document.getElementById("diagPills");
     if (dp) {
       const p = (lbl, ok) => `<div class="diag-pill ${ok ? "ok" : "off"}"><span>${lbl}</span><span>${ok ? "✅" : "❌"}</span></div>`;
-      dp.innerHTML = p("Finger Ctrl", !!st.accOn) + p("Overlay", !!st.ovlOn) + p("Battery", !!st.batOn) + p("Wake", !!st.wakeOn);
+      dp.innerHTML = p("Finger Ctrl", !!st.accOn) + p("Overlay", !!st.ovlOn) + p("Battery", !!st.batOn) + p("Wake", !!st.wakeOn) + p("Voice ID", !!st.voiceIdOn) + p("Offline Vosk", true);
     }
     const g = st.gender || "female";
     updateGenderButtons(g); applyPersonaVisuals(g); renderSpeedDials();
@@ -533,7 +533,6 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("chatInput")?.addEventListener("focus", () => { bridge?.focusKeyboard?.(); });
   applyEmotionVisuals(); applyPersonaVisuals(currentGender); syncNativeState(); requestAnimationFrame(animLoop);
 });
-
 
 
 
