@@ -132,7 +132,7 @@ class PhoneTools(private val context: Context) {
     if (hasAny("tired", "exhausted", "stressed", "sad", "relax", "headache", "calm")) {
       picked += listOf("comfort_care", "neptune_music", "toggle_dnd", "adjust_brightness")
     }
-    if (hasAny("wifi", "wi-fi", "bluetooth", "bt", "torch", "flash", "brightness", "volume", "sound", "silent", "vibrate", "ringer", "dnd", "disturb", "hotspot", "airplane", "aeroplane", "flight", "lock", "timeout", "sleep", "battery", "notification", "summary", "summarize")) {
+    if (hasAny("wifi", "wi-fi", "bluetooth", "bt", "torch", "flash", "brightness", "volume", "sound", "silent", "vibrate", "ringer", "dnd", "dns", "disturb", "hotspot", "airplane", "aeroplane", "flight", "lock", "timeout", "sleep", "battery", "notification", "summary", "summarize")) {
       picked += listOf("toggle_wifi", "bluetooth_control", "toggle_flashlight", "adjust_brightness", "adjust_volume", "set_ringer_mode", "toggle_dnd", "toggle_hotspot", "toggle_airplane_mode", "lock_screen", "set_phone_screen_timeout", "get_device_status", "read_notifications")
     }
     if (hasAny("alarm", "timer", "remind", "reminder", "calendar", "event", "meeting", "schedule", "time", "date", "tomorrow", "wake")) {
@@ -307,7 +307,7 @@ class PhoneTools(private val context: Context) {
     if (q.contains("wi-fi") || q.contains("wifi")) { if (q.contains("connect")) return null; return SystemTools.wifiControl(context, if (turnOff) "off" else "on", "", "") }
     if (q.contains("bluetooth")) { if (q.contains("connect ")) return null; return SystemTools.bluetoothControl(context, if (turnOff) "off" else "on", "") }
     if (q.contains("flashlight") || q.contains("torch")) return execute("toggle_flashlight", JSONObject().put("turn_on", !turnOff), "", "")
-    if (q.contains("do not disturb") || q == "dnd on" || q == "dnd off" || q.contains("turn on dnd") || q.contains("turn off dnd")) return SystemTools.toggleDnd(context, !turnOff)
+    if (q.contains("do not disturb") || Regex("\\b(dnd|dns)\\b").containsMatchIn(q)) return SystemTools.toggleDnd(context, !turnOff)
     if (q.contains("hotspot")) return SystemTools.toggleHotspot(context, !turnOff)
     if (q.contains("airplane") || q.contains("aeroplane") || q.contains("flight mode")) return SystemTools.toggleAirplaneMode(context, !turnOff)
     if (q == "lock screen" || q == "lock phone") return SystemTools.lockScreen()
@@ -419,3 +419,6 @@ class PhoneTools(private val context: Context) {
     return null
   }
 }
+      
+  
+  
