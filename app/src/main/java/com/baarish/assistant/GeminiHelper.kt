@@ -112,6 +112,7 @@ class GeminiHelper(private val context: Context) {
 
     val backupList = listOf(
       Triple("groq", prefs.getString("key_groq", null), "llama-3.3-70b-versatile"),
+      Triple("nvidia", prefs.getString("key_nvidia", null), "meta/llama-3.3-70b-instruct"),
       Triple("gemini", prefs.getString("key_gemini", null), "gemini-3.5-flash-lite"),
       Triple("claude", prefs.getString("key_claude", null), "claude-sonnet-4-20250514"),
       Triple("openrouter", prefs.getString("key_openrouter", null), "openrouter/free")
@@ -235,7 +236,7 @@ class GeminiHelper(private val context: Context) {
   }
   private fun runOpenAiLoop(provider: String, apiKey: String, model: String, userText: String, imgB64: String?, mime: String?): String? {
     val turnIndex = openAiHistory.length()
-    if (imgB64 != null && mime != null) {
+    if (imgB64 != null && mime != null && provider !in listOf("groq", "nvidia")) {
       val contentArr = JSONArray().put(JSONObject().put("type", "text").put("text", userText))
         .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:$mime;base64,$imgB64")))
       openAiHistory.put(JSONObject().put("role", "user").put("content", contentArr))
@@ -245,6 +246,7 @@ class GeminiHelper(private val context: Context) {
     val endpoint = when (provider) {
       "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
       "groq" -> "https://api.groq.com/openai/v1/chat/completions"
+      "nvidia" -> "https://integrate.api.nvidia.com/v1/chat/completions"
       else -> "https://api.openai.com/v1/chat/completions"
     }
     val headers = mutableMapOf("Authorization" to "Bearer $apiKey")
@@ -358,3 +360,6 @@ class GeminiHelper(private val context: Context) {
 }
   
   
+  
+  
+    
