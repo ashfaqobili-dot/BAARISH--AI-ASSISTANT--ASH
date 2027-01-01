@@ -87,9 +87,9 @@ object SetupGuide {
     Step(
       key = "basic",
       badge = "STEP 1 • CORE ACCESS",
-      title = "Allow Mic, Phone, Contacts & SMS",
-      why = "So Baarish can hear your voice, call your contacts, send SMS, and set calendar events.",
-      howTo = "Tap 'Grant Now' below and press 'Allow' or 'While using the app' on every popup.",
+      title = "Allow Mic, Phone, Call Screen, Contacts & SMS",
+      why = "So Baarish can hear your voice, answer/screen incoming calls, call contacts, send SMS, and manage calendar.",
+      howTo = "Tap 'Grant Permissions' below and press 'Allow' or 'While using the app' on every popup.",
       btnText = "Grant Permissions →",
       isDone = { a -> missingBasicPerms(a).isEmpty() },
       action = { a ->
@@ -165,7 +165,7 @@ object SetupGuide {
       key = "accessibility",
       badge = "STEP 8 • ZERO-TOUCH AGENT",
       title = "Turn On Finger Screen Control",
-      why = "The superpower! Lets Baarish control WhatsApp, Instagram, Gmail, Maps, YouTube & Wi-Fi without your fingers.",
+      why = "The superpower! Lets Baarish control WhatsApp, Instagram, Gmail, Maps, YouTube & Hotspot without your fingers.",
       howTo = "Tap 'Downloaded apps' (if shown) -> 'Baarish Screen Control' -> turn ON -> Allow -> press Back.",
       btnText = "Enable Finger Control →",
       isDone = { a -> isAccessibilityOn(a) },
@@ -175,8 +175,8 @@ object SetupGuide {
       key = "wake_ai",
       badge = "STEP 9 • FINAL LAUNCH",
       title = "Turn On Wake Word & AI Brain",
-      why = "Start listening for 'Rain / Ash / Bro' and connect your free AI key (or use Offline Mode anytime).",
-      howTo = "Tap 'Activate Wake Word' below, or tap 'Connect AI Key' if you haven't added one yet!",
+      why = "Start listening for 'Rain / Ash / Bro' and connect your fast AI API key.",
+      howTo = "Tap 'Activate Wake Word' below to start background wake & add your API key!",
       btnText = "Activate Wake Word →",
       isDone = { a -> sawWakeStep || BaarishService.isRunning },
       action = { a ->
@@ -314,9 +314,10 @@ object SetupGuide {
   }
   private fun missingBasicPerms(a: Activity): List<String> {
     val list = mutableListOf(
-      Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
-      Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR,
-      Manifest.permission.WRITE_CALENDAR, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS
+      Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
+      Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR,
+      Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG,
+      Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.SEND_SMS
     )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) list.add(Manifest.permission.BLUETOOTH_CONNECT)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) list.add(Manifest.permission.POST_NOTIFICATIONS)
