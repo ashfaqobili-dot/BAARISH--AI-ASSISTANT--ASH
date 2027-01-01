@@ -13,43 +13,96 @@ let chats = JSON.parse(localStorage.getItem("baarish_chats") || "[]");
 let activeChatId = null;
 let neuralNodes = [];
 let ptrX = -999, ptrY = -999;
+let lastNeuralDraw = 0;
 
 function injectSciFiTheme() {
   if (document.getElementById("scifiCss")) return;
   const st = document.createElement("style");
   st.id = "scifiCss";
   st.textContent = `
-    body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:0; background:repeating-linear-gradient(0deg, rgba(56,189,248,0.025) 0px, rgba(56,189,248,0.025) 1px, transparent 1px, transparent 4px); }
-    .cyber-grid-bg { position:fixed; inset:0; pointer-events:none; z-index:0; background-image:linear-gradient(rgba(34,211,238,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,0.045) 1px, transparent 1px); background-size:34px 34px; mask-image:radial-gradient(circle at 50% 45%, #000 30%, transparent 82%); -webkit-mask-image:radial-gradient(circle at 50% 45%, #000 30%, transparent 82%); }
-    #neuralBgCanvas { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; opacity:0.85; }
-    body.light-theme #neuralBgCanvas, body.light-theme .cyber-grid-bg { opacity:0.15; }
-    .quick-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:10px 6px 4px; animation:fadeIn 0.3s ease; }
-    .q-chip { padding:7px 12px; border-radius:99px; font-size:12px; font-weight:600; color:#e2e8f0; background:rgba(15,23,42,0.72); border:1px solid rgba(56,189,248,0.35); box-shadow:0 0 12px rgba(34,211,238,0.12); cursor:pointer; }
-    .q-chip:active { transform:scale(0.96); }
+    #baarishBoot { position:fixed; inset:0; z-index:99999; background:radial-gradient(circle at center, #071426 0%, #02050e 75%); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; transition:opacity 0.35s ease; }
+    #baarishBoot.hide { opacity:0; pointer-events:none; }
+    .boot-corner { position:absolute; width:22px; height:22px; border-color:rgba(34,211,238,0.55); border-style:solid; }
+    .bc-tl { top:18px; left:18px; border-width:2px 0 0 2px; } .bc-tr { top:18px; right:18px; border-width:2px 2px 0 0; }
+    .bc-bl { bottom:18px; left:18px; border-width:0 0 2px 2px; } .bc-br { bottom:18px; right:18px; border-width:0 2px 2px 0; }
+    .boot-stage { position:relative; width:190px; height:190px; display:flex; align-items:center; justify-content:center; }
+    .boot-rays { position:absolute; inset:-40px; border-radius:50%; background:repeating-conic-gradient(from 0deg, rgba(34,211,238,0.22) 0deg 3deg, transparent 3deg 15deg); -webkit-mask-image:radial-gradient(circle, #000 10%, transparent 68%); animation:hudSpin 12s linear infinite; will-change:transform; }
+    .boot-orbit { position:absolute; inset:8px; will-change:transform; animation:hudSpin 3.2s linear infinite; }
+    .boot-orbit-rev { position:absolute; inset:22px; will-change:transform; animation:hudSpinRev 2.4s linear infinite; }
+    .boot-core { width:68px; height:68px; border-radius:50%; background:radial-gradient(circle, #67e8f9, #0284c7 65%, #082f49); border:2px solid #a5f3fc; box-shadow:0 0 28px rgba(34,211,238,0.85), 0 0 60px rgba(56,189,248,0.35); display:flex; align-items:center; justify-content:center; font-family:monospace; font-size:17px; font-weight:800; color:#fff; letter-spacing:1px; animation:bootPulse 1.1s ease-in-out infinite; }
+    .boot-title { font-family:monospace; font-size:24px; font-weight:800; letter-spacing:5px; color:#e0f2fe; text-shadow:0 0 14px rgba(34,211,238,0.55); }
+    .boot-dev { font-family:monospace; font-size:11px; letter-spacing:3px; color:#38bdf8; opacity:0.85; margin-top:-10px; }
+    .boot-bar-wrap { width:210px; height:4px; border-radius:99px; background:rgba(30,41,59,0.9); overflow:hidden; border:1px solid rgba(56,189,248,0.28); }
+    .boot-bar-fill { width:0%; height:100%; background:linear-gradient(90deg, #22d3ee, #a855f7); transition:width 0.12s linear; }
+    .boot-status { font-family:monospace; font-size:10.5px; letter-spacing:1.6px; color:#94a3b8; }
+    @keyframes bootPulse { 0%,100%{transform:scale(0.96)} 50%{transform:scale(1.06)} }
+    .cyber-grid-bg { position:fixed; inset:0; pointer-events:none; z-index:0; background-image:linear-gradient(rgba(34,211,238,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,0.04) 1px, transparent 1px); background-size:36px 36px; -webkit-mask-image:radial-gradient(circle at 50% 45%, #000 28%, transparent 80%); }
+    #neuralBgCanvas { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; opacity:0.8; }
+    body.light-theme #neuralBgCanvas, body.light-theme .cyber-grid-bg { opacity:0.12; }
+    .quick-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:10px 6px 4px; animation:fadeIn 0.25s ease; }
+    .q-chip { padding:7px 12px; border-radius:99px; font-size:12px; font-weight:600; color:#e2e8f0; background:rgba(15,23,42,0.72); border:1px solid rgba(56,189,248,0.35); cursor:pointer; }
     .hero.compact ~ .quick-chips { display:none !important; }
     .diag-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
     .diag-pill { padding:8px 10px; border-radius:12px; font-size:11.5px; font-weight:600; background:rgba(15,23,42,0.62); border:1px solid rgba(56,189,248,0.22); display:flex; align-items:center; justify-content:space-between; }
     .diag-pill.ok { border-color:rgba(52,211,153,0.45); color:#34d399; }
     .diag-pill.off { border-color:rgba(248,113,113,0.45); color:#fca5a5; }
-    .profile-hero { position:relative; overflow:hidden; border:1px solid rgba(56,189,248,0.38) !important; box-shadow:0 0 24px rgba(34,211,238,0.12); }
+    .profile-hero { border:1px solid rgba(56,189,248,0.38) !important; }
     .profile-hero .avatar { width:76px; height:76px; padding:2px; border:2px solid #22d3ee; overflow:hidden; }
-    .msg.ai { border:1px solid rgba(56,189,248,0.38); box-shadow:0 0 14px rgba(34,211,238,0.12), inset 0 0 10px rgba(56,189,248,0.06); }
-    .msg.user { background:linear-gradient(135deg, rgba(14,165,233,0.85), rgba(168,85,247,0.85)); border:1px solid rgba(236,72,153,0.4); box-shadow:0 0 14px rgba(168,85,247,0.22); }
+    .msg.ai { border:1px solid rgba(56,189,248,0.38); }
+    .msg.user { background:linear-gradient(135deg, rgba(14,165,233,0.85), rgba(168,85,247,0.85)); border:1px solid rgba(236,72,153,0.4); }
     body.ash-theme .msg.user { background:linear-gradient(135deg, rgba(2,132,199,0.9), rgba(59,130,246,0.9)); border-color:rgba(56,189,248,0.55); }
-    body.ash-theme .msg.ai { border-color:rgba(56,189,248,0.5); box-shadow:0 0 16px rgba(56,189,248,0.18); }
-    .hud-ring { position:absolute; inset:-14px; pointer-events:none; z-index:3; animation:hudSpin 16s linear infinite; opacity:0.75; }
-    .hud-ring-inner { position:absolute; inset:-6px; pointer-events:none; z-index:3; animation:hudSpinRev 10s linear infinite; opacity:0.65; }
+    .hud-ring { position:absolute; inset:-14px; pointer-events:none; z-index:3; will-change:transform; animation:hudSpin 16s linear infinite; opacity:0.75; }
+    .hud-ring-inner { position:absolute; inset:-6px; pointer-events:none; z-index:3; will-change:transform; animation:hudSpinRev 10s linear infinite; opacity:0.65; }
     .avatar-stage.thinking .hud-ring { animation-duration:3s; opacity:1; }
     .avatar-stage.speaking .hud-ring-inner { animation-duration:3.5s; opacity:1; }
     .hero.compact .hud-ring, .hero.compact .hud-ring-inner, .hero.compact .hud-telemetry { display:none; }
     .hud-telemetry { font-family:monospace; font-size:9.5px; letter-spacing:1.1px; color:#38bdf8; background:rgba(3,7,18,0.72); border:1px solid rgba(56,189,248,0.35); padding:3px 10px; border-radius:99px; margin-top:4px; text-transform:uppercase; }
-    body.thinking-blur .topbar, body.thinking-blur .chat-scroll, body.thinking-blur .composer, body.thinking-blur .bottom-nav, body.thinking-blur #photoPreviewBar { filter:blur(8px); transition:filter 0.25s ease; }
-    body.thinking-blur .voice-overlay { backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px); }
+    body.thinking-blur .topbar, body.thinking-blur .chat-scroll, body.thinking-blur .composer, body.thinking-blur .bottom-nav, body.thinking-blur #photoPreviewBar { filter:blur(8px); transition:filter 0.2s ease; }
     @keyframes hudSpin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
     @keyframes hudSpinRev { from{transform:rotate(360deg)} to{transform:rotate(0deg)} }
   `;
   document.head.appendChild(st);
 }
+function showBaarishBoot() {
+  if (inVoiceOverlay || sessionStorage.getItem("baarish_booted") === "1") return;
+  sessionStorage.setItem("baarish_booted", "1");
+  const boot = document.createElement("div");
+  boot.id = "baarishBoot";
+  boot.innerHTML = `
+    <div class="boot-corner bc-tl"></div><div class="boot-corner bc-tr"></div>
+    <div class="boot-corner bc-bl"></div><div class="boot-corner bc-br"></div>
+    <div class="boot-stage">
+      <div class="boot-rays"></div>
+      <svg class="boot-orbit" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#22d3ee" stroke-width="1.3" stroke-dasharray="18 8 4 8"/><ellipse cx="50" cy="50" rx="44" ry="20" fill="none" stroke="#38bdf8" stroke-width="1" transform="rotate(35 50 50)"/></svg>
+      <svg class="boot-orbit-rev" viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#ec4899" stroke-width="1.1" stroke-dasharray="12 10"/><ellipse cx="50" cy="50" rx="42" ry="18" fill="none" stroke="#a855f7" stroke-width="0.9" transform="rotate(-35 50 50)"/></svg>
+      <div class="boot-core">B 2.0</div>
+    </div>
+    <div class="boot-title">BAARISH 2.0</div>
+    <div class="boot-dev">DEVELOPED BY ASHFAQ</div>
+    <div class="boot-bar-wrap"><div id="bootFill" class="boot-bar-fill"></div></div>
+    <div id="bootMsg" class="boot-status">ASSEMBLING NEURAL CORE • 0%</div>
+  `;
+  document.body.appendChild(boot);
+
+  let pct = 0;
+  const finish = () => {
+    clearInterval(tm);
+    boot.classList.add("hide");
+    setTimeout(() => boot.remove(), 350);
+  };
+  boot.onclick = finish;
+  const tm = setInterval(() => {
+    if (inVoiceOverlay) { finish(); return; }
+    pct = Math.min(100, pct + 14);
+    const fill = document.getElementById("bootFill"), msg = document.getElementById("bootMsg");
+    if (fill) fill.style.width = `${pct}%`;
+    if (msg) {
+      msg.textContent = pct < 45 ? `ASSEMBLING NEURAL CORE • ${pct}%` : pct < 90 ? `VOICE MATRIX ONLINE • ${pct}%` : `SYSTEM READY • 100%`;
+    }
+    if (pct >= 100) setTimeout(finish, 240);
+  }, 160);
+}
+
 function mountHudRing(containerId, idx) {
   const host = document.getElementById(containerId);
   if (!host || host.querySelector(".hud-ring")) return;
@@ -133,21 +186,24 @@ function initNeuralBg() {
     const resize = () => { cv.width = window.innerWidth; cv.height = window.innerHeight; };
     resize(); window.addEventListener("resize", resize);
     const cols = ["#22d3ee", "#38bdf8", "#a855f7", "#ec4899"];
-    neuralNodes = Array.from({ length: 28 }, (_, i) => ({
+    neuralNodes = Array.from({ length: 20 }, (_, i) => ({
       x: Math.random() * cv.width, y: Math.random() * cv.height,
-      vx: (Math.random() - 0.5) * 0.45, vy: (Math.random() - 0.5) * 0.45,
-      r: 1.5 + Math.random() * 1.8, col: cols[i % cols.length]
+      vx: (Math.random() - 0.5) * 0.65, vy: (Math.random() - 0.5) * 0.65,
+      r: 1.5 + Math.random() * 1.6, col: cols[i % cols.length]
     }));
-    document.addEventListener("pointermove", (e) => { ptrX = e.clientX; ptrY = e.clientY; });
+    document.addEventListener("pointermove", (e) => { ptrX = e.clientX; ptrY = e.clientY; }, { passive: true });
   }
 }
 
 function renderNeuralBg() {
+  if (document.hidden || inVoiceOverlay) return;
+  const homeActive = document.getElementById("view-home")?.classList.contains("active");
+  if (!homeActive) return;
   const cv = document.getElementById("neuralBgCanvas");
   if (!cv || !neuralNodes.length) return;
   const ctx = cv.getContext("2d"), w = cv.width, h = cv.height;
   ctx.clearRect(0, 0, w, h);
-  const boost = aiState === "THINKING" ? 2.4 : aiState === "SPEAKING" ? 1.7 + mouthPulse : 1.0;
+  const boost = aiState === "THINKING" ? 2.1 : aiState === "SPEAKING" ? 1.5 + mouthPulse : 1.0;
   for (let i = 0; i < neuralNodes.length; i++) {
     const n = neuralNodes[i];
     n.x += n.vx * boost; n.y += n.vy * boost;
@@ -155,13 +211,13 @@ function renderNeuralBg() {
     if (n.y < 0 || n.y > h) n.vy *= -1;
     if (ptrX > 0) {
       const dx = ptrX - n.x, dy = ptrY - n.y, d = Math.hypot(dx, dy);
-      if (d < 130 && d > 8) { n.x += dx * 0.004; n.y += dy * 0.004; }
+      if (d < 120 && d > 8) { n.x += dx * 0.005; n.y += dy * 0.005; }
     }
     ctx.beginPath(); ctx.fillStyle = n.col; ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
     for (let j = i + 1; j < neuralNodes.length; j++) {
       const m = neuralNodes[j], dist = Math.hypot(n.x - m.x, n.y - m.y);
-      if (dist < 115) {
-        ctx.beginPath(); ctx.strokeStyle = `rgba(56,189,248,${(1 - dist / 115) * 0.22})`;
+      if (dist < 105) {
+        ctx.beginPath(); ctx.strokeStyle = `rgba(56,189,248,${(1 - dist / 105) * 0.2})`;
         ctx.lineWidth = 0.8; ctx.moveTo(n.x, n.y); ctx.lineTo(m.x, m.y); ctx.stroke();
       }
     }
@@ -177,7 +233,7 @@ function renderWave() {
   const amp = active ? 8 + audioLevel * 18 + mouthPulse * 9 : aiState === "THINKING" ? 7 : 3;
   ["#22d3ee", "#ec4899", "#a855f7"].forEach((col, idx) => {
     ctx.beginPath(); ctx.strokeStyle = col; ctx.lineWidth = 2.2;
-    for (let x = 0; x <= w; x += 4) {
+    for (let x = 0; x <= w; x += 6) {
       const y = mid + Math.sin(x * (0.03 + idx * 0.01) + t * (4 + idx)) * amp * Math.sin((x / w) * Math.PI);
       if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
@@ -185,10 +241,13 @@ function renderWave() {
   });
 }
 
-function animLoop() {
-  if (animEnabled) {
+function animLoop(now) {
+  if (animEnabled && !document.hidden) {
     t += 0.035;
-    renderNeuralBg();
+    if (!lastNeuralDraw || (now - lastNeuralDraw) >= 32) {
+      lastNeuralDraw = now;
+      renderNeuralBg();
+    }
     const sc = 1.36 + (aiState === "SPEAKING" ? mouthPulse * 0.09 : aiState === "LISTENING" ? audioLevel * 0.06 : 0);
     const vImg = document.getElementById("voiceImg");
     if (inVoiceOverlay) { renderWave(); if (vImg) vImg.style.transform = `scale(${sc.toFixed(3)})`; }
@@ -266,7 +325,7 @@ function addMessage(role, text, save = true, typeEffect = false) {
     act.dataset.raw = text; div.appendChild(act);
     if (typeEffect && text.length < 700) {
       let i = 0; const tm = setInterval(() => {
-        i += 8; cDiv.innerHTML = renderMarkdown(text.slice(0, i)); scrollChat();
+        i += 10; cDiv.innerHTML = renderMarkdown(text.slice(0, i)); scrollChat();
         if (i >= text.length) { clearInterval(tm); cDiv.innerHTML = renderMarkdown(text); }
       }, 14);
     } else cDiv.innerHTML = renderMarkdown(text);
@@ -389,7 +448,7 @@ function upgradeProfileView() {
     const wipeCard = prof.querySelector(".danger-btn")?.closest(".card");
     const card = document.createElement("div");
     card.id = "profDiagCard"; card.className = "card glass";
-    card.innerHTML = `<div class="row-between"><span class="set-title">System Diagnostics</span><span id="profMemCount" class="pro-badge">0 Memories</span></div><div id="diagPills" class="diag-grid"></div><div style="display:flex;gap:8px;"><button class="action-btn primary" style="flex:1;" onclick="bridge?.runGuidedSetup?.()">⚡ Guided Setup</button><button class="action-btn" style="flex:1;" onclick="nativeCall('openConnect')">🔌 AI Brain</button></div>`;
+    card.innerHTML = `<div class="row-between"><span class="set-title">System Diagnostics</span><span id="profMemCount" class="pro-badge">0 Memories</span></div><div id="diagPills" class="diag-grid"></div><div style="display:flex;gap:8px;"><button class="action-btn primary" style="flex:1;" onclick="bridge?.runGuidedSetup?.()">⚡ Guided Setup</button><button class="action-btn" style="flex:1;" onclick="bridge?.checkUpdates?.()">🔄 Check Updates</button></div>`;
     if (wipeCard) prof.insertBefore(card, wipeCard); else prof.appendChild(card);
   }
 }
@@ -463,7 +522,7 @@ window.onAiReply = (text, isVoice) => { setTyping(false); if (isVoice) { const e
 window.onVoiceClosed = () => { inVoiceOverlay = false; document.getElementById("voiceOverlay")?.classList.add("hidden"); setState("IDLE"); };
 
 window.addEventListener("DOMContentLoaded", () => {
-  injectSciFiTheme(); initNeuralBg(); upgradeProfileView(); mountQuickChips();
+  injectSciFiTheme(); showBaarishBoot(); initNeuralBg(); upgradeProfileView(); mountQuickChips();
   mountHudRing("homeAvatar", 0); mountHudRing("voiceAvatar", 1);
   if (localStorage.getItem("baarish_theme") === "light") toggleThemeMode(true);
   if (!animEnabled) toggleAnimPref(false);
@@ -474,3 +533,8 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("chatInput")?.addEventListener("focus", () => { bridge?.focusKeyboard?.(); });
   applyEmotionVisuals(); applyPersonaVisuals(currentGender); syncNativeState(); requestAnimationFrame(animLoop);
 });
+
+
+
+
+
