@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
     return prefs.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (prefs.getString("gemini_key", "") ?: "")
   }
 
-  private fun hasAnyKey(): Boolean = getActiveKey().isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter").any { !prefs.getString(it, null).isNullOrEmpty() }
+  private fun hasAnyKey(): Boolean = getActiveKey().isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter", "key_claude").any { !prefs.getString(it, null).isNullOrEmpty() }
 
   private fun callJs(script: String) { mainHandler.post { if (pageLoaded) webView.evaluateJavascript(script, null) } }
   private fun playChime() { try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {} }
@@ -228,7 +228,7 @@ class MainActivity : AppCompatActivity() {
             val key = getActiveKey(); val onlineCapable = hasAnyKey()
             Thread {
               val r = if (onlineCapable) geminiHelper.sendMessage(key, u)
-              else offlineTools.tryDirectFallback(u) ?: "I'm in offline mode. Add an AI key in settings for full chat, or ask me to call, open apps, play NepTune, or set alarms."
+              else offlineTools.tryDirectFallback(u) ?: "I'm in offline mode. Add an AI key in settings for full chat, or ask me to call, open apps, play music, or set alarms."
               mainHandler.post { if (inConversation) speakAndContinue(r, u) }
             }.start()
           }
@@ -301,8 +301,8 @@ class MainActivity : AppCompatActivity() {
       "${if (wrtOk) "✅" else "❌"} Modify System Settings (Brightness / Timeout)",
       "${if (dndOk) "✅" else "❌"} Do Not Disturb Access (Silent / DND)",
       "${if (fsiOk) "✅" else "❌"} Lock-Screen Full-Screen Wake",
-      "📱 Runtime Permissions (Mic, Contacts, SMS, Call, Calendar)",
-      "⚙️ Open App Info (Restricted Settings / Autostart)"
+      "📱 Runtime Permissions (Mic, Contacts, Phone, Call Screen, SMS)",
+      "⚙️ Open App Info (Restricted Settings / Pop-ups / Autostart)"
     )
 
     AlertDialog.Builder(this)
@@ -335,7 +335,12 @@ class MainActivity : AppCompatActivity() {
   }
 
   private fun requestBasicPermissions() {
-    val needed = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS)
+    val needed = mutableListOf(
+      Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
+      Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR,
+      Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG,
+      Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.SEND_SMS
+    )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) needed.add(Manifest.permission.BLUETOOTH_CONNECT)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) needed.add(Manifest.permission.POST_NOTIFICATIONS)
     val missing = needed.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
@@ -484,4 +489,8 @@ class MainActivity : AppCompatActivity() {
     @JavascriptInterface fun openSettings() = mainHandler.post { startActivity(Intent(this@MainActivity, ConnectActivity::class.java)) }
   }
 }
+    
+  
+  
+  
   
