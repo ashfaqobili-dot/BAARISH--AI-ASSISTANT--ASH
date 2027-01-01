@@ -13,7 +13,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -69,6 +72,12 @@ class BaarishService : Service() {
   private var popGirl: AnimePopupView? = null
   @Volatile private var waking = false
   @Volatile private var inOverlay = false
+  @Volatile private var wakeRunning = false
+  private var wakeThread: Thread? = null
+  private val ringLock = Any()
+  private val pcmRing = ShortArray(35200)
+  private var ringPos = 0
+  private var strangerCooldownUntil = 0L
   private var inCallScreen = false
   private var awaitingCallMsg = false
   private var pendingCallTarget = ""
@@ -172,15 +181,60 @@ class BaarishService : Service() {
     else { dst.mkdirs(); for (c in list) copyAssets("$path/$c", File(dst, c)) }
   }
 
-  @Synchronized private fun startVosk() {
-    val m = model ?: return
-    if (voskSvc != null || inOverlay) return
-    if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-    try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain', 'Ash', 'Baby', 'Bro', or 'Hi'") }
-    catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
+  private fun snapshotRing(): ShortArray = synchronized(ringLock) {
+    val out = ShortArray(pcmRing.size)
+    val tail = pcmRing.size - ringPos
+    System.arraycopy(pcmRing, ringPos, out, 0, tail)
+    System.arraycopy(pcmRing, 0, out, tail, ringPos)
+    out
   }
 
-  @Synchronized private fun stopVosk() { try { voskSvc?.stop(); voskSvc?.shutdown() } catch (_: Exception) {} finally { voskSvc = null } }
+  @Synchronized private fun startVosk() {
+    val m = model ?: return
+    if (voskSvc != null || wakeRunning || inOverlay) return
+    if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+    if (!VoiceAuth.isEnabled(this)) {
+      try { voskSvc = SpeechService(Recognizer(m, 16000.0f), 16000.0f).apply { startListening(vListener) }; setNotif("✅ Active: Say 'Rain', 'Ash', 'Baby', 'Bro', or 'Hi'") }
+      catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
+      return
+    }
+    wakeRunning = true
+    setNotif("🔒 Voice ID Active: Say 'Rain', 'Ash', 'Bro', or 'Hi'")
+    wakeThread = Thread {
+      var rec: AudioRecord? = null; var voskRec: Recognizer? = null
+      try {
+        val minBuf = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
+        rec = AudioRecord(MediaRecorder.AudioSource.MIC, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 2)
+        if (rec.state != AudioRecord.STATE_INITIALIZED) return@Thread
+        voskRec = Recognizer(m, 16000.0f)
+        val buf = ShortArray(2048)
+        rec.startRecording()
+        while (wakeRunning && !inOverlay) {
+          val n = rec.read(buf, 0, buf.size)
+          if (n > 0) {
+            synchronized(ringLock) {
+              for (i in 0 until n) { pcmRing[ringPos] = buf[i]; ringPos = (ringPos + 1) % pcmRing.size }
+            }
+            if (voskRec.acceptWaveForm(buf, n)) checkWake(voskRec.result, "text", true)
+            else checkWake(voskRec.partialResult, "partial", false)
+          }
+        }
+      } catch (e: Exception) { setNotif("❌ Mic busy: ${e.message}") }
+      finally {
+        wakeRunning = false
+        try { rec?.stop() } catch (_: Exception) {}
+        try { rec?.release() } catch (_: Exception) {}
+        try { voskRec?.close() } catch (_: Exception) {}
+      }
+    }.apply { start() }
+  }
+
+  @Synchronized private fun stopVosk() {
+    wakeRunning = false
+    if (Thread.currentThread() !== wakeThread) { try { wakeThread?.join(400) } catch (_: Exception) {} }
+    wakeThread = null
+    try { voskSvc?.stop(); voskSvc?.shutdown() } catch (_: Exception) {} finally { voskSvc = null }
+  }
 
   private fun checkWake(jsonStr: String?, key: String, isFinal: Boolean) {
     if (jsonStr.isNullOrEmpty() || waking || inOverlay) return
@@ -188,12 +242,19 @@ class BaarishService : Service() {
     if (txt.isEmpty()) return
     lastHeardDebug = txt
     val now = System.currentTimeMillis()
-    if (isFinal || now - lastNotif > 1500) { lastNotif = now; setNotif("✅ Active (Heard: \"$txt\")") }
+    if (isFinal || now - lastNotif > 1500) { lastNotif = now; setNotif("${if (VoiceAuth.isEnabled(this)) "🔒" else "✅"} Active (Heard: \"$txt\")") }
     val phrases = listOf("hey rain", "hey reign", "hi rain", "hey ash", "hi ash", "ok ash", "hey baby", "ok baby", "hi baby",
       "hey bro", "ok bro", "hi bro", "hi baarish", "hey baarish", "hey barish", "baarish", "barish", "bareesh",
       "bi racial", "biracial", "riches", "bearish", "hey irish")
     val exactWords = setOf("rain", "reign", "rane", "ash", "baby", "babies", "bro", "grow", "pro", "hi")
-    if (phrases.any { txt.contains(it) } || txt.split(Regex("\\s+")).any { it in exactWords }) triggerWake()
+    if (phrases.any { txt.contains(it) } || txt.split(Regex("\\s+")).any { it in exactWords }) {
+      if (VoiceAuth.isEnabled(this)) {
+        if (now < strangerCooldownUntil) return
+        val (ok, pct) = VoiceAuth.verifyPcm(this, snapshotRing())
+        if (!ok) { strangerCooldownUntil = now + 1800L; setNotif("🔒 Ignored other voice ($pct%)"); return }
+      }
+      triggerWake()
+    }
   }
 
   private fun triggerWake() {
@@ -214,78 +275,6 @@ class BaarishService : Service() {
     val n = NotificationCompat.Builder(this, "wk_ch").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Baarish is listening").setContentText("Tap to open").setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setFullScreenIntent(pi, true).setAutoCancel(true).build()
     getSystemService(NotificationManager::class.java).notify(102, n)
     try { (BaarishAccessibilityService.instance ?: this).startActivity(wi) } catch (_: Exception) { waking = false; startVosk() }
-  }
-  private fun isOnline(): Boolean = try {
-    val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val net = cm.activeNetwork ?: return false
-    val caps = cm.getNetworkCapabilities(net) ?: return false
-    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-  } catch (_: Exception) { true }
-
-  private fun cleanVoskTranscript(raw: String): String {
-    var out = raw
-      .replace(Regex("\\b(what's up|whats up|what app|what's app|was up|watt app)\\b", RegexOption.IGNORE_CASE), "whatsapp")
-      .replace(Regex("\\b(you tube|u tube)\\b", RegexOption.IGNORE_CASE), "youtube")
-      .replace(Regex("\\b(insta gram|in sta)\\b", RegexOption.IGNORE_CASE), "instagram")
-      .replace(Regex("\\b(g mail|jee mail)\\b", RegexOption.IGNORE_CASE), "gmail")
-      .replace(Regex("\\b(spot if i|spot a fly|spotifi)\\b", RegexOption.IGNORE_CASE), "spotify")
-      .replace(Regex("\\b(nep tune|neptun)\\b", RegexOption.IGNORE_CASE), "neptune")
-      .replace(Regex("\\b(speedy dial|speed isle)\\b", RegexOption.IGNORE_CASE), "speed dial")
-    val pairs = listOf(
-      "forty five" to "45", "thirty" to "30", "forty" to "40", "fifty" to "50", "sixty" to "60",
-      "twenty" to "20", "fifteen" to "15", "twelve" to "12", "eleven" to "11", "ten" to "10",
-      "nine" to "9", "eight" to "8", "seven" to "7", "six" to "6", "five" to "5",
-      "four" to "4", "three" to "3", "two" to "2", "one" to "1", "zero" to "0"
-    )
-    for ((w, d) in pairs) out = out.replace(Regex("\\b$w\\b", RegexOption.IGNORE_CASE), d)
-    return out
-  }
-
-  private fun getKey(): String {
-    val p = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
-    val prov = p.getString("active_provider", "gemini") ?: "gemini"
-    return p.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (p.getString("gemini_key", "") ?: "")
-  }
-
-  private fun getGreeting(): String {
-    val p = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
-    val lang = p.getString("speech_lang", "en-IN") ?: "en-IN"
-    val gender = p.getString("voice_gender", "female") ?: "female"
-    val uName = p.getString("user_name", "")?.trim() ?: ""
-    val isAshfaq = uName.lowercase().contains("ashfaq")
-    val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    val tod = when { hr < 12 -> "Good morning"; hr < 17 -> "Good afternoon"; else -> "Good evening" }
-
-    if (!isAshfaq) {
-      val who = uName.ifBlank { "sir or ma'am" }
-      return when {
-        lang.startsWith("te") -> "$tod $who, చెప్పండి"
-        lang.startsWith("hi") -> "$tod $who, बोलिए कैसे मदद करूँ"
-        else -> "$tod $who"
-      }
-    }
-    return when {
-      lang.startsWith("te") -> "చెప్పు బంగారం"
-      lang.startsWith("hi") -> if (gender == "male") "बोलिए जी" else "बोलिए जान"
-      else -> if (gender == "male") "$tod sir" else "$tod, tell me darling"
-    }
-  }
-
-  private fun playChime() { try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {} }
-
-  private fun startOverlay() {
-    inOverlay = true; inCallScreen = false; awaitingCallMsg = false
-    silCnt = 0; sttBusyCount = 0; voskRetryCount = 0; sttBrokenInBg = false
-    showGirlOverlay(); setEmotion("CARING")
-    speakBg(getGreeting(), false)
-  }
-
-  private fun speakBg(text: String, stopAfter: Boolean) {
-    val clean = text.replace("*", "").replace("#", "")
-    setState("SPEAKING")
-    voice.speak(clean, allowBargeIn = false) {
-      mh.post { if (stopAfter || !inOverlay) finishOverlay() else listenBg() }
-    }
   }
   private fun listenBg() {
     if (!inOverlay) return
@@ -411,7 +400,7 @@ class BaarishService : Service() {
     }
     val key = getKey()
     val prefs = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
-    val hasAnyKey = key.isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter", "key_claude").any { !prefs.getString(it, null).isNullOrEmpty() }
+    val hasAnyKey = key.isNotEmpty() || listOf("key_groq", "key_gemini", "key_openrouter", "key_claude", "key_nvidia").any { !prefs.getString(it, null).isNullOrEmpty() }
     Thread {
       try {
         val rawReply = if (hasAnyKey && isOnline()) gemini.sendMessage(key, u)
@@ -514,8 +503,6 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
-  
-  
   
   
   
