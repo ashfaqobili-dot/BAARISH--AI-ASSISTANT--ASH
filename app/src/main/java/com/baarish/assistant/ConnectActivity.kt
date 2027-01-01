@@ -58,6 +58,7 @@ class ConnectActivity : AppCompatActivity() {
           else -> {
             val ep = when (provider) {
               "groq" -> "https://api.groq.com/openai/v1/chat/completions"
+              "nvidia" -> "https://integrate.api.nvidia.com/v1/chat/completions"
               "openrouter" -> "https://openrouter.ai/api/v1/chat/completions"
               else -> "https://api.openai.com/v1/chat/completions"
             }
@@ -94,6 +95,7 @@ class ConnectActivity : AppCompatActivity() {
       val url = when (id) {
         "openai" -> "https://platform.openai.com/api-keys"
         "claude" -> "https://console.anthropic.com/settings/keys"
+        "nvidia" -> "https://build.nvidia.com/settings/api-keys"
         "openrouter" -> "https://openrouter.ai/settings/keys"
         "groq" -> "https://console.groq.com/keys"
         else -> "https://aistudio.google.com/apikey"
@@ -111,3 +113,4 @@ class ConnectActivity : AppCompatActivity() {
     }
   }
 }
+  
