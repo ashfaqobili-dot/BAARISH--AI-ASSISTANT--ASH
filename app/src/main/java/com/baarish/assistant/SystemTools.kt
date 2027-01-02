@@ -156,8 +156,9 @@ object SystemTools {
       if (lbl != null && acc.tapByText(lbl)) {
         try { Thread.sleep(450) } catch (_: Exception) {}
         acc.pressNav("back")
-        val nowOn = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
-        if (nowOn == turnOn) return if (turnOn) "Do Not Disturb is on." else "Do Not Disturb is off."
+        if ((nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) == turnOn) {
+          return if (turnOn) "Do Not Disturb is on." else "Do Not Disturb is off."
+        }
       } else acc.pressNav("back")
     }
     return "Could not confirm DND toggle. Check DND access in Permissions."
@@ -198,44 +199,57 @@ object SystemTools {
   @Suppress("DEPRECATION") private fun legacyEnableBt(a: BluetoothAdapter): Boolean = a.enable()
   @Suppress("DEPRECATION") private fun legacyDisableBt(a: BluetoothAdapter): Boolean = a.disable()
   private fun hasBtPerm(c: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || ContextCompat.checkSelfPermission(c, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+  private fun tapSwitchSmart(acc: BaarishAccessibilityService, rowLine: String?): Boolean {
+    val id = rowLine?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
+    val yp = rowLine?.substringAfterLast(",")?.substringBefore("%)")?.toFloatOrNull()
+    if (id != null) {
+      acc.tapById(id)
+      try { Thread.sleep(750) } catch (_: Exception) {}
+      return true
+    }
+    if (yp != null) {
+      acc.tapPercent(88f, yp)
+      try { Thread.sleep(750) } catch (_: Exception) {}
+      return true
+    }
+    return false
+  }
+
   fun bluetoothControl(context: Context, action: String, deviceName: String): String {
     val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: return "Bluetooth unavailable."
     if (!hasBtPerm(context)) return "Bluetooth permission missing."
     val act = action.lowercase().trim(); val acc = BaarishAccessibilityService.instance
+    val wantOn = act != "off" && act != "disable"
 
-    if (act == "off" || act == "disable") {
-      if (!adapter.isEnabled) return "Bluetooth is already off."
-      try { legacyDisableBt(adapter); Thread.sleep(600) } catch (_: Exception) {}
-      if (!adapter.isEnabled) return "Bluetooth is off."
-      if (acc != null) {
-        ContactTools.safeStart(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); try { Thread.sleep(1100) } catch (_: Exception) {}
-        val sw = acc.readScreenSummary().lines().firstOrNull { it.contains("[ON]") }
-        val id = sw?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
-        if (id != null && acc.tapById(id)) {
-          try { Thread.sleep(700) } catch (_: Exception) {}
-          if (!adapter.isEnabled) return "Bluetooth is off."
+    if (adapter.isEnabled != wantOn) {
+      try { if (wantOn) legacyEnableBt(adapter) else legacyDisableBt(adapter); Thread.sleep(700) } catch (_: Exception) {}
+      if (adapter.isEnabled != wantOn && acc != null) {
+        acc.pressNav("quick_settings"); try { Thread.sleep(800) } catch (_: Exception) {}
+        if (acc.tapByText("Bluetooth")) { try { Thread.sleep(850) } catch (_: Exception) {} }
+        acc.pressNav("back")
+      }
+      if (adapter.isEnabled != wantOn && acc != null) {
+        ContactTools.safeStart(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); try { Thread.sleep(1150) } catch (_: Exception) {}
+        val lines = acc.readScreenSummary().lines()
+        val sw = lines.firstOrNull { it.contains("bluetooth", true) && (it.contains("[ON]") || it.contains("[OFF]")) }
+          ?: lines.firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
+        tapSwitchSmart(acc, sw)
+        if (adapter.isEnabled != wantOn && sw != null) {
+          sw.substringAfterLast(",").substringBefore("%)").toFloatOrNull()?.let { yp ->
+            acc.tapPercent(88f, yp); try { Thread.sleep(800) } catch (_: Exception) {}
+          }
         }
+        if (deviceName.isBlank()) acc.pressNav("back")
       }
-      ContactTools.safeStart(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-      return "Opened Bluetooth settings to turn Bluetooth off."
-    }
-
-    if (!adapter.isEnabled) {
-      try { legacyEnableBt(adapter); Thread.sleep(800) } catch (_: Exception) {}
-      if (!adapter.isEnabled && acc != null) {
-        ContactTools.safeStart(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); try { Thread.sleep(1100) } catch (_: Exception) {}
-        val sw = acc.readScreenSummary().lines().firstOrNull { it.contains("[OFF]") }
-        val id = sw?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
-        if (id != null) { acc.tapById(id); try { Thread.sleep(900) } catch (_: Exception) {} }
-      }
-      if (!adapter.isEnabled) {
-        ContactTools.safeStart(context, Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-        return "Tap Allow to turn on Bluetooth."
+      if (adapter.isEnabled != wantOn) {
+        if (wantOn) { ContactTools.safeStart(context, Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)); return "Tap Allow to turn on Bluetooth." }
+        return "Opened Bluetooth settings—please tap the Bluetooth switch."
       }
     }
 
+    if (!wantOn) return "Bluetooth turned off."
     val paired = try { adapter.bondedDevices?.mapNotNull { it.name } ?: emptyList() } catch (_: Exception) { emptyList() }
-    if (deviceName.isBlank()) return if (paired.isEmpty()) "Bluetooth is on, no paired devices found." else "Bluetooth is on. Paired devices: ${paired.take(6).joinToString(", ")}. Ask which device to connect."
+    if (deviceName.isBlank()) return if (paired.isEmpty()) "Bluetooth turned on." else "Bluetooth turned on. Paired devices: ${paired.take(6).joinToString(", ")}."
     val q = deviceName.trim().lowercase(); val target = paired.firstOrNull { it.lowercase() == q } ?: paired.firstOrNull { it.lowercase().contains(q) } ?: deviceName.trim()
     if (acc == null) { ContactTools.safeStart(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return "Enable Finger Control to tap $target!" }
     ContactTools.safeStart(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); try { Thread.sleep(1200) } catch (_: Exception) {}
@@ -250,11 +264,9 @@ object SystemTools {
     val acc = BaarishAccessibilityService.instance ?: run { ContactTools.safeStart(context, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); return "Opened Airplane Mode settings." }
     ContactTools.safeStart(context, Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); try { Thread.sleep(1100) } catch (_: Exception) {}
     val row = acc.readScreenSummary().lines().firstOrNull { (it.contains("airplane", true) || it.contains("aeroplane", true) || it.contains("flight", true)) && (it.contains("[ON]") || it.contains("[OFF]")) }
-    val id = row?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
-    if (id != null && acc.tapById(id)) {
-      try { Thread.sleep(600) } catch (_: Exception) {}
-      val nowOn = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
-      if (nowOn == turnOn) return if (turnOn) "Airplane mode is on." else "Airplane mode is off."
+    tapSwitchSmart(acc, row)
+    if ((Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0) == turnOn) {
+      acc.pressNav("back"); return if (turnOn) "Airplane mode is on." else "Airplane mode is off."
     }
     return "Opened Airplane Mode settings—please confirm."
   }
@@ -262,25 +274,43 @@ object SystemTools {
   fun toggleHotspot(context: Context, turnOn: Boolean): String {
     val acc = BaarishAccessibilityService.instance ?: run { ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS")); return "Opened Hotspot settings." }
     ContactTools.safeStart(context, Intent("android.settings.TETHER_SETTINGS")); try { Thread.sleep(1200) } catch (_: Exception) {}
-    val scr = acc.readScreenSummary().lowercase()
-    if (!scr.contains("[on]") && !scr.contains("[off]")) {
-      if (scr.contains("portable hotspot")) acc.tapByText("Portable hotspot")
-      else if (scr.contains("wi-fi hotspot")) acc.tapByText("Wi-Fi hotspot")
-      else if (scr.contains("personal hotspot")) acc.tapByText("Personal hotspot")
-      try { Thread.sleep(900) } catch (_: Exception) {}
+    var scr = acc.readScreenSummary()
+    if (!scr.contains("[ON]") && !scr.contains("[OFF]")) {
+      val sub = listOf("Portable hotspot", "Wi-Fi hotspot", "Personal hotspot").firstOrNull { scr.contains(it, true) }
+      if (sub != null && acc.scrollAndTap(sub, 1)) {
+        try { Thread.sleep(900) } catch (_: Exception) {}
+        scr = acc.readScreenSummary()
+      }
     }
-    val lines = acc.readScreenSummary().lines()
-    val sw = lines.firstOrNull { (it.contains("hotspot", true) || it.contains("tether", true)) && (it.contains("[ON]") || it.contains("[OFF]")) }
-      ?: lines.firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
-    val id = sw?.substringAfter("[")?.substringBefore("]")?.toIntOrNull()
-    if (id != null) {
-      val isOn = sw.contains("[ON]")
-      if (isOn == turnOn) return if (turnOn) "Hotspot is already on." else "Hotspot is already off."
-      acc.tapById(id); try { Thread.sleep(800) } catch (_: Exception) {}
-      val after = acc.readScreenSummary().lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
-      val nowOn = after?.contains("[ON]") == true
-      if (nowOn == turnOn) return if (turnOn) "Hotspot turned on." else "Hotspot turned off."
+    val findSw = { text: String ->
+      text.lines().firstOrNull { (it.contains("hotspot", true) || it.contains("tether", true)) && (it.contains("[ON]") || it.contains("[OFF]")) }
+        ?: text.lines().firstOrNull { it.contains("[ON]") || it.contains("[OFF]") }
     }
+    val sw = findSw(scr)
+    if (sw != null) {
+      if (sw.contains("[ON]") == turnOn) {
+        acc.pressNav("back"); return if (turnOn) "Hotspot is already on." else "Hotspot is already off."
+      }
+      tapSwitchSmart(acc, sw)
+      var after = findSw(acc.readScreenSummary())
+      if (after?.contains("[ON]") != turnOn) {
+        sw.substringAfterLast(",").substringBefore("%)").toFloatOrNull()?.let { yp ->
+          acc.tapPercent(88f, yp); try { Thread.sleep(800) } catch (_: Exception) {}
+          after = findSw(acc.readScreenSummary())
+        }
+      }
+      if (after?.contains("[ON]") == turnOn) {
+        acc.pressNav("back"); return if (turnOn) "Hotspot turned on." else "Hotspot turned off."
+      }
+    }
+    acc.pressNav("quick_settings"); try { Thread.sleep(800) } catch (_: Exception) {}
+    val qs = acc.readScreenSummary()
+    val qsLbl = listOf("Hotspot", "Portable hotspot", "Personal hotspot").firstOrNull { qs.contains(it, true) }
+    if (qsLbl != null && acc.tapByText(qsLbl)) {
+      try { Thread.sleep(500) } catch (_: Exception) {}; acc.pressNav("back")
+      return if (turnOn) "Toggled Hotspot on." else "Toggled Hotspot off."
+    }
+    acc.pressNav("back")
     return "Opened Hotspot settings—please check the toggle."
   }
 }
