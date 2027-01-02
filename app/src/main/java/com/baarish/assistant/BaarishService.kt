@@ -146,12 +146,22 @@ class BaarishService : Service() {
         return START_STICKY
       }
       ACTION_REMINDER -> {
+        val isMorning = intent.getBooleanExtra("morning_briefing", false)
         val prompt = intent.getStringExtra("reminder_prompt") ?: "You have a reminder."
-        val n = mkNotif("Reminder active...")
+        val n = mkNotif(if (isMorning) "Good morning briefing..." else "Reminder active...")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(101, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(101, n)
         isRunning = true; waking = true; stopVosk()
         if (Settings.canDrawOverlays(this)) {
-          mh.post { inOverlay = true; inCallScreen = false; silCnt = 0; showGirlOverlay(); setEmotion("CARING"); speakBg(prompt, false) }
+          mh.post {
+            inOverlay = true; inCallScreen = false; silCnt = 0; showGirlOverlay(); setEmotion("CARING")
+            if (isMorning) {
+              setState("THINKING")
+              Thread {
+                val brief = try { UniqueTools.dailyBriefing(this@BaarishService, "", isOnline()) } catch (_: Exception) { "Time to start your day!" }
+                mh.post { if (inOverlay) speakBg("Good morning! $brief Should I start your morning music on Spotify or NepTune?", false) }
+              }.start()
+            } else speakBg(prompt, false)
+          }
         } else launchFull()
         return START_STICKY
       }
@@ -572,10 +582,3 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
-  
-  
-  
-  
-  
-  
-  
