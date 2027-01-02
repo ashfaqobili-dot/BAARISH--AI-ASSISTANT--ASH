@@ -98,7 +98,6 @@ class BaarishService : Service() {
     }
     override fun onTimeout() {}
   }
-
   private val cmdVoskListener = object : VoskListener {
     override fun onPartialResult(h: String?) {
       if (!h.isNullOrEmpty() && try { JSONObject(h).optString("partial", "").isNotBlank() } catch (_: Exception) { false }) silCnt = 0
@@ -113,6 +112,7 @@ class BaarishService : Service() {
     }
     override fun onTimeout() {}
   }
+
   override fun onCreate() {
     super.onCreate()
     val nm = getSystemService(NotificationManager::class.java)
@@ -228,7 +228,6 @@ class BaarishService : Service() {
       }
     }.apply { start() }
   }
-
   @Synchronized private fun stopVosk() {
     wakeRunning = false
     if (Thread.currentThread() !== wakeThread) { try { wakeThread?.join(400) } catch (_: Exception) {} }
@@ -275,6 +274,78 @@ class BaarishService : Service() {
     val n = NotificationCompat.Builder(this, "wk_ch").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Baarish is listening").setContentText("Tap to open").setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setFullScreenIntent(pi, true).setAutoCancel(true).build()
     getSystemService(NotificationManager::class.java).notify(102, n)
     try { (BaarishAccessibilityService.instance ?: this).startActivity(wi) } catch (_: Exception) { waking = false; startVosk() }
+  }
+  private fun isOnline(): Boolean = try {
+    val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val net = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(net) ?: return false
+    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+  } catch (_: Exception) { true }
+
+  private fun cleanVoskTranscript(raw: String): String {
+    var out = raw
+      .replace(Regex("\\b(what's up|whats up|what app|what's app|was up|watt app)\\b", RegexOption.IGNORE_CASE), "whatsapp")
+      .replace(Regex("\\b(you tube|u tube)\\b", RegexOption.IGNORE_CASE), "youtube")
+      .replace(Regex("\\b(insta gram|in sta)\\b", RegexOption.IGNORE_CASE), "instagram")
+      .replace(Regex("\\b(g mail|jee mail)\\b", RegexOption.IGNORE_CASE), "gmail")
+      .replace(Regex("\\b(spot if i|spot a fly|spotifi)\\b", RegexOption.IGNORE_CASE), "spotify")
+      .replace(Regex("\\b(nep tune|neptun)\\b", RegexOption.IGNORE_CASE), "neptune")
+      .replace(Regex("\\b(speedy dial|speed isle)\\b", RegexOption.IGNORE_CASE), "speed dial")
+    val pairs = listOf(
+      "forty five" to "45", "thirty" to "30", "forty" to "40", "fifty" to "50", "sixty" to "60",
+      "twenty" to "20", "fifteen" to "15", "twelve" to "12", "eleven" to "11", "ten" to "10",
+      "nine" to "9", "eight" to "8", "seven" to "7", "six" to "6", "five" to "5",
+      "four" to "4", "three" to "3", "two" to "2", "one" to "1", "zero" to "0"
+    )
+    for ((w, d) in pairs) out = out.replace(Regex("\\b$w\\b", RegexOption.IGNORE_CASE), d)
+    return out
+  }
+
+  private fun getKey(): String {
+    val p = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+    val prov = p.getString("active_provider", "gemini") ?: "gemini"
+    return p.getString("key_$prov", null)?.takeIf { it.isNotEmpty() } ?: (p.getString("gemini_key", "") ?: "")
+  }
+
+  private fun getGreeting(): String {
+    val p = getSharedPreferences("baarish_prefs", Context.MODE_PRIVATE)
+    val lang = p.getString("speech_lang", "en-IN") ?: "en-IN"
+    val gender = p.getString("voice_gender", "female") ?: "female"
+    val uName = p.getString("user_name", "")?.trim() ?: ""
+    val isAshfaq = uName.lowercase().contains("ashfaq")
+    val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val tod = when { hr < 12 -> "Good morning"; hr < 17 -> "Good afternoon"; else -> "Good evening" }
+
+    if (!isAshfaq) {
+      val who = uName.ifBlank { "sir or ma'am" }
+      return when {
+        lang.startsWith("te") -> "$tod $who, చెప్పండి"
+        lang.startsWith("hi") -> "$tod $who, बोलिए कैसे मदद करूँ"
+        else -> "$tod $who"
+      }
+    }
+    return when {
+      lang.startsWith("te") -> "చెప్పు బంగారం"
+      lang.startsWith("hi") -> if (gender == "male") "बोलिए जी" else "बोलिए जान"
+      else -> if (gender == "male") "$tod sir" else "$tod, tell me darling"
+    }
+  }
+
+  private fun playChime() { try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60).startTone(ToneGenerator.TONE_PROP_ACK, 80) } catch (_: Exception) {} }
+
+  private fun startOverlay() {
+    inOverlay = true; inCallScreen = false; awaitingCallMsg = false
+    silCnt = 0; sttBusyCount = 0; voskRetryCount = 0; sttBrokenInBg = false
+    showGirlOverlay(); setEmotion("CARING")
+    speakBg(getGreeting(), false)
+  }
+
+  private fun speakBg(text: String, stopAfter: Boolean) {
+    val clean = text.replace("*", "").replace("#", "")
+    setState("SPEAKING")
+    voice.speak(clean, allowBargeIn = false) {
+      mh.post { if (stopAfter || !inOverlay) finishOverlay() else listenBg() }
+    }
   }
   private fun listenBg() {
     if (!inOverlay) return
@@ -425,7 +496,6 @@ class BaarishService : Service() {
       }
     }.start()
   }
-
   private fun finishOverlay() { endOverlay(); waking = false; inCallScreen = false; awaitingCallMsg = false; if (isRunning) startVosk() }
   private fun endOverlay() { inOverlay = false; voice.stop(); dropStt(); stopVosk(); hideGirlOverlay() }
 
@@ -464,7 +534,6 @@ class BaarishService : Service() {
     popGirl = girl
     try { wm?.addView(girl, p); setState("LISTENING") } catch (_: Exception) { popGirl = null }
   }
-
   private fun setState(st: String) {
     mh.post {
       popGirl?.state = st; edgeView?.state = st
@@ -503,6 +572,10 @@ class BootReceiver : BroadcastReceiver() {
     }
   }
 }
+  
+  
+  
+  
   
   
   
