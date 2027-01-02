@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
 from ai_brain import DEFAULT_MODELS, BaarishBrain
+from pc_bridge import start_bridge
 from voice_id import VoiceID
 
 try:
@@ -72,9 +73,22 @@ class BaarishDesktop:
         self._start_reminder_loop()
         if self.wake_var.get():
             self._start_wake_loop()
+
+        self.bridge_info = start_bridge(self.brain, self._handle_remote_cmd)
         self.refresh_status()
-        self.append_msg("Baarish", "Ready! Enable '🎙️ Voice ID' to lock onto YOUR voice only, or press Ctrl+Alt+B anytime.")
-        def _build_ui(self):
+        self.append_msg("Baarish", "Ready! Enable '🔐 Voice ID' to lock onto YOUR voice only, or press Ctrl+Alt+B anytime.")
+        ip, port, pin = self.bridge_info
+        if ip:
+            self.append_msg("Baarish", f"🔗 Phone Bridge Ready! On Android say:\n'Connect laptop {ip} pin {pin}'")
+            def _handle_remote_cmd(self, cmd: str) -> str:
+        win = get_active_window_title()
+        self.root.after(0, lambda: self.append_msg("Phone Remote", cmd))
+        ans = self.brain.ask(cmd, active_window=win, force_screen=False)
+        self.last_reply = ans
+        self.root.after(0, lambda: (self.append_msg("Baarish", ans), self.refresh_status()))
+        return ans
+
+    def _build_ui(self):
         top = tk.Frame(self.root, bg="#1e293b", pady=8, padx=10)
         top.pack(fill="x")
         tk.Label(top, text="🌧️ BAARISH AI", fg="#38bdf8", bg="#1e293b", font=("Segoe UI", 12, "bold")).pack(side="left")
@@ -150,7 +164,7 @@ class BaarishDesktop:
 
     def append_msg(self, sender: str, text: str):
         self.chat.configure(state="normal")
-        tag = "user" if sender == "You" else "ai"
+        tag = "user" if sender in ("You", "Phone Remote") else "ai"
         self.chat.insert("end", f"{sender}: ", tag)
         self.chat.insert("end", f"{text}\n\n")
         self.chat.configure(state="disabled")
@@ -330,7 +344,7 @@ class BaarishDesktop:
     def open_settings(self):
         win = tk.Toplevel(self.root)
         win.title("Baarish AI Settings")
-        win.geometry("380x350")
+        win.geometry("380x380")
         win.configure(bg="#0f172a")
         win.attributes("-topmost", True)
 
@@ -361,8 +375,10 @@ class BaarishDesktop:
             self.brain.cfg.setdefault("keys", {})[p] = key_entry.get().strip()
             self.brain.save_cfg(); self.refresh_status(); win.destroy()
 
-        tk.Button(win, text="Save API Key", command=save, bg="#2e5a88", fg="#fff", relief="flat", pady=7).pack(fill="x", padx=16, pady=(14, 6))
-        tk.Button(win, text="🗑️ Clear Chat Context", command=lambda: (self.brain.clear_history(), win.destroy()), bg="#1e293b", fg="#fca5a5", relief="flat", pady=6).pack(fill="x", padx=16, pady=6)
+        tk.Button(win, text="Save API Key", command=save, bg="#2e5a88", fg="#fff", relief="flat", pady=7).pack(fill="x", padx=16, pady=(12, 6))
+        tk.Button(win, text="🗑️ Clear Chat Context", command=lambda: (self.brain.clear_history(), win.destroy()), bg="#1e293b", fg="#fca5a5", relief="flat", pady=6).pack(fill="x", padx=16, pady=4)
+        ip, port, pin = self.bridge_info
+        tk.Label(win, text=f"🔗 Phone Bridge: {ip or 'Offline'}:{port}  |  PIN: {pin}", fg="#38bdf8", bg="#0f172a", font=("Segoe UI", 9, "bold")).pack(pady=(10, 4))
 
     def run(self):
         self.root.mainloop()
@@ -370,5 +386,3 @@ class BaarishDesktop:
 
 if __name__ == "__main__":
     BaarishDesktop().run()
-            
-        
