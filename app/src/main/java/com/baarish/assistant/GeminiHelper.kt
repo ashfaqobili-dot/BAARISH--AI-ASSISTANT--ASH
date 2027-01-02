@@ -186,7 +186,7 @@ class GeminiHelper(private val context: Context) {
       - Shopping: When products are visible on screen, compare price, ratings, reviews, discounts & specs honestly; answer "Should I buy this?", "Which is better?", "Is this worth the price?" with clear pros/cons and best-value recommendation.
       - PDF & Documents: When a PDF/document/question is visible on screen, read it carefully and explain the solution step-by-step (exam-ready for math, programming, engineering & any subject).
       DATE & MEMORY: $fullDate | $situation$screenCtx
-      UNIQUE FEATURES: daily_briefing, expense_udhaar, voice_macro (sleep/gym/driving/study/custom), take_selfie, comfort_care.
+      UNIQUE, SECURITY & LAPTOP TOOLS: daily_briefing, morning_routine (set/cancel daily JARVIS morning wake briefing), check_link_safety, phone_security_audit, laptop_control (pair/control BaarishDesktop on PC), expense_udhaar, voice_macro (sleep/gym/driving/study/custom), take_selfie, comfort_care.
       APP EXPERTS: WhatsApp (whatsapp_message/call/upload_status/view_status/unread_digest/read_chats/save_number/search_chat/send_location/group_action), Instagram (instagram_assistant), Gmail (manage_email), YouTube (open_youtube), Spotify (spotify_music), NepTune (neptune_music), LinkedIn (linkedin_assistant), Maps (maps_search), Wi-Fi (toggle_wifi), Emergency (emergency_call 112/100/108).
       OTHER TOOLS: speed_dial, set_reminder, delete_file, set_phone_screen_timeout, create_note, calculate_math, calendar_manage, record_call, adjust_brightness, adjust_volume, set_ringer_mode, bluetooth_control, toggle_dnd, lock_screen, toggle_airplane_mode, toggle_hotspot, save_contact, search_contacts, make_call, send_sms, dial_number, web_search, get_weather, save_memory.
     """.trimIndent()
@@ -361,5 +361,3 @@ class GeminiHelper(private val context: Context) {
   
   
   
-  
-    
