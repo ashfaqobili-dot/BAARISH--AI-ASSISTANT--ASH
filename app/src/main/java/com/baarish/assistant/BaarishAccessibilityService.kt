@@ -84,9 +84,10 @@ class BaarishAccessibilityService : AccessibilityService() {
       interactiveSlots.add(NodeSlot(r.centerX(), r.centerY(), n))
       val id = interactiveSlots.size
       out.add("[$id] INPUT \"${ownLabel ?: "text box"}\" @($xp%,$yp%)")
-    } else if (n.isClickable && onScreen) {
-      val label = ownLabel ?: gatherChildText(n)
-      val state = if (n.isCheckable) (if (n.isChecked) " [ON]" else " [OFF]") else ""
+    } else if ((n.isClickable || n.isCheckable) && onScreen) {
+      val label = ownLabel ?: gatherChildText(n) ?: if (n.isCheckable) findSiblingLabel(n) else null
+      val checkState = gatherChildCheckState(n)
+      val state = if (checkState != null) (if (checkState) " [ON]" else " [OFF]") else ""
       val key = "${label ?: "ICON"}@$xp,$yp"
       if (seen.add(key)) {
         interactiveSlots.add(NodeSlot(r.centerX(), r.centerY(), n))
@@ -98,6 +99,31 @@ class BaarishAccessibilityService : AccessibilityService() {
       out.add(ownLabel)
     }
     for (i in 0 until n.childCount) collectNodes(n.getChild(i), w, h, out, seen)
+  }
+
+  private fun gatherChildCheckState(n: AccessibilityNodeInfo): Boolean? {
+    if (n.isCheckable) return n.isChecked
+    fun walk(cur: AccessibilityNodeInfo?, depth: Int): Boolean? {
+      if (cur == null || depth > 4) return null
+      if (cur.isCheckable) return cur.isChecked
+      for (i in 0 until cur.childCount) {
+        val res = walk(cur.getChild(i), depth + 1)
+        if (res != null) return res
+      }
+      return null
+    }
+    for (i in 0 until n.childCount) {
+      val res = walk(n.getChild(i), 1)
+      if (res != null) return res
+    }
+    return null
+  }
+
+  private fun findSiblingLabel(n: AccessibilityNodeInfo): String? {
+    val p1 = n.parent ?: return null
+    gatherChildText(p1)?.let { return it }
+    val p2 = p1.parent ?: return null
+    return gatherChildText(p2)
   }
 
   private fun gatherChildText(n: AccessibilityNodeInfo): String? {
