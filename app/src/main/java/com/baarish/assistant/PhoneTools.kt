@@ -90,6 +90,10 @@ class PhoneTools(private val context: Context) {
       add(t("voice_macro", "Run/save voice routine (sleep, gym, driving, study, or custom).", listOf("action" to "run, save, stop_focus", "name" to "Macro name", "steps" to "Steps if saving", "minutes" to "Study mins"), listOf("action", "name"), mapOf("minutes" to "integer")))
       add(t("take_selfie", "Open camera with timer & tap shutter.", listOf("delay_seconds" to "Countdown secs", "front_camera" to "Front selfie camera"), emptyList(), mapOf("delay_seconds" to "integer", "front_camera" to "boolean")))
       add(t("comfort_care", "Dim screen, DND on, calming music when tired/stressed.", listOf("play_music" to "Start music"), emptyList(), mapOf("play_music" to "boolean")))
+      add(t("check_link_safety", "Check if a URL/clipboard link is phishing or safe.", listOf("url" to "URL or empty to check clipboard"), emptyList()))
+      add(t("phone_security_audit", "Audit phone security (lock screen, ADB, VPN).", emptyList(), emptyList()))
+      add(t("laptop_control", "Pair or send command to BaarishDesktop on your laptop.", listOf("action" to "command or pair", "command" to "Task/question for laptop", "ip" to "Laptop IP", "pin" to "Bridge PIN"), listOf("action")))
+      add(t("morning_routine", "Schedule or cancel daily JARVIS morning wake-up briefing.", listOf("action" to "set or cancel", "hour" to "0-23", "minute" to "0-59"), listOf("action"), mapOf("hour" to "integer", "minute" to "integer")))
       add(t("read_screen", "Read numbered UI items.", emptyList(), emptyList()))
       add(t("tap_id", "Click item [number].", listOf("id" to "ID"), listOf("id"), mapOf("id" to "integer")))
       add(t("tap_element", "Tap item by text (auto-scrolls).", listOf("text" to "Text"), listOf("text")))
@@ -117,8 +121,14 @@ class PhoneTools(private val context: Context) {
     if (hasAny("insta", "instagram", "reel", "reels", "dm", "story", "stories", "follow", "feed")) {
       picked += listOf("instagram_assistant", "open_app", "read_notifications"); picked += screenTools
     }
-    if (hasAny("briefing", "good morning", "good night", "my day", "morning", "today")) {
-      picked += listOf("daily_briefing", "get_device_status", "calendar_manage", "get_weather", "read_notifications")
+    if (hasAny("briefing", "good morning", "good night", "my day", "morning", "routine", "wake up", "today")) {
+      picked += listOf("daily_briefing", "morning_routine", "get_device_status", "calendar_manage", "get_weather", "read_notifications")
+    }
+    if (hasAny("link", "url", "phishing", "scam", "safe", "security", "audit", "vpn", "adb", "suspicious", "http")) {
+      picked += listOf("check_link_safety", "phone_security_audit")
+    }
+    if (hasAny("laptop", "pc", "computer", "desktop", "pair", "pin")) {
+      picked += listOf("laptop_control")
     }
     if (hasAny("spent", "spend", "expense", "money", "owe", "owes", "udhaar", "rupee", "rs", "budget", "settled")) {
       picked += listOf("expense_udhaar")
@@ -257,6 +267,18 @@ class PhoneTools(private val context: Context) {
       }
       "take_selfie" -> UniqueTools.takeSelfie(context, args.optInt("delay_seconds", 3), args.optBoolean("front_camera", true))
       "comfort_care" -> UniqueTools.comfortCare(context, args.optBoolean("play_music", true))
+      "check_link_safety" -> SecurityGuard.checkLinkSafety(context, args.optString("url"))
+      "phone_security_audit" -> SecurityGuard.auditPhoneSecurity(context)
+      "laptop_control" -> if (args.optString("action", "command").lowercase() == "pair") {
+        LaptopBridge.configure(context, args.optString("ip"), args.optString("pin"))
+      } else {
+        LaptopBridge.sendCommand(context, args.optString("command"))
+      }
+      "morning_routine" -> if (args.optString("action", "set").lowercase() in listOf("cancel", "off", "stop", "disable")) {
+        ReminderHelper.cancelMorningRoutine(context)
+      } else {
+        ReminderHelper.scheduleMorningRoutine(context, args.optInt("hour", 7), args.optInt("minute", 0))
+      }
       "read_screen" -> acc?.readScreenSummary() ?: "Screen Control is OFF."
       "tap_id" -> if (acc?.tapById(args.optInt("id", -1)) == true) { try { Thread.sleep(750) } catch (_: Exception) {}; "Tapped." } else "Item not found."
       "tap_element" -> if (acc?.scrollAndTap(args.optString("text"), 2) == true) { try { Thread.sleep(800) } catch (_: Exception) {}; "Tapped." } else "Not found."
@@ -317,6 +339,34 @@ class PhoneTools(private val context: Context) {
     if (q.contains("brightness")) return SystemTools.adjustBrightness(context, if (q.contains("decrease") || q.contains("lower") || q.contains("down") || q.contains("dim") || q.contains("min")) "decrease" else "increase", if (q.contains("max") || q.contains("full") || q.contains("min")) 50 else 10)
     if (q.contains("volume") || q == "mute" || q == "unmute") return SystemTools.adjustVolume(context, if (q == "mute" || q.contains("decrease") || q.contains("lower") || q.contains("down")) "decrease" else "increase", if (q == "mute" || q.contains("max") || q.contains("full")) 15 else 5, "media")
     if (q in listOf("what time is it", "what's the time", "whats the time", "current time", "tell me time", "time", "what is the date", "today date", "battery", "battery percentage", "battery level")) return execute("get_device_status", JSONObject(), "", "")
+    if (q.contains("link safe") || q.contains("check link") || q.contains("check url") || q.contains("phishing")) {
+      val urlIn = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(cleanRaw)?.value ?: ""
+      return SecurityGuard.checkLinkSafety(context, urlIn)
+    }
+    if (q.contains("phone security") || q.contains("security audit") || q.contains("security check") || q.contains("audit phone")) {
+      return SecurityGuard.auditPhoneSecurity(context)
+    }
+    Regex("(?:connect|pair) (?:laptop|pc) ([0-9.]+) pin (\\d+)").find(q)?.let { m ->
+      return LaptopBridge.configure(context, m.groupValues[1], m.groupValues[2])
+    }
+    if (q.contains("laptop") || q.contains(" pc")) {
+      return LaptopBridge.sendCommand(context, cleanRaw)
+    }
+    if (q.contains("cancel morning routine") || q.contains("stop morning routine") || q.contains("off morning routine")) {
+      return ReminderHelper.cancelMorningRoutine(context)
+    }
+    if (q.contains("morning routine")) {
+      val m = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(q)
+      if (m != null) {
+        var hr = m.groupValues[1].toIntOrNull() ?: 7
+        val min = m.groupValues[2].toIntOrNull() ?: 0
+        val ap = m.groupValues[3]
+        if (ap == "pm" && hr in 1..11) hr += 12
+        if (ap == "am" && hr == 12) hr = 0
+        return ReminderHelper.scheduleMorningRoutine(context, hr, min)
+      }
+      return ReminderHelper.scheduleMorningRoutine(context, 7, 0)
+    }
     Regex("^(?:i )?spent (?:rs\\.?|₹)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:on|for)?\\s*(.*)$").find(q)?.let { m ->
       return UniqueTools.logExpense(context, m.groupValues[1].toDoubleOrNull() ?: 0.0, m.groupValues[2])
     }
@@ -419,6 +469,4 @@ class PhoneTools(private val context: Context) {
     return null
   }
 }
-      
-  
   
